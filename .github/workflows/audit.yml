@@ -9,7 +9,7 @@ on:
       - '**/Cargo.toml'
       - '**/Cargo.lock'
   schedule:
-    - cron: '0 0 * * 0'
+    - cron: '0 4 * * 0' # 10:00 GMT+6 (UTC+6)
 
 jobs:
   audit:
