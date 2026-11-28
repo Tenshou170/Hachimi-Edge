@@ -1649,39 +1649,58 @@ impl Default for TextSettings {
 
 #[derive(Deserialize, Clone)]
 pub struct GachaButtonOverrides {
+    #[serde(default)]
+    pub auto_adjust_layout: bool,
     pub gacha_button_default: Option<UITextConfig>,
-    pub gacha_button_1: Option<UITextConfig>,
-    pub gacha_button_10: Option<UITextConfig>,
     pub gacha_button_daily: Option<UITextConfig>,
     pub gacha_button_free: Option<UITextConfig>,
     pub gacha_button_paid: Option<UITextConfig>,
-    pub gacha_button_2: Option<UITextConfig>,
-    pub gacha_button_3: Option<UITextConfig>,
-    pub gacha_button_5: Option<UITextConfig>,
 }
 
 #[derive(Deserialize, Clone)]
 pub struct ButtonOverrides {
-    pub character_home_top_card_root_button: Option<UITextConfig>,
-    pub character_home_top_support_card_root_button: Option<UITextConfig>,
-    pub character_home_top_trained_chara_root_button: Option<UITextConfig>,
-    pub character_home_top_character_card_catalog_button: Option<UITextConfig>,
-    pub character_home_top_card_lv_up_button: Option<UITextConfig>,
-    pub character_home_top_hint_lv_up_button: Option<UITextConfig>,
-    pub character_home_top_card_limit_break_button: Option<UITextConfig>,
-    pub character_home_top_piece_exchange_button: Option<UITextConfig>,
-    pub character_home_top_support_edit_button: Option<UITextConfig>,
-    pub character_home_top_support_sell_button: Option<UITextConfig>,
-    pub character_home_top_support_list_button: Option<UITextConfig>,
-    pub character_home_top_trained_list_button: Option<UITextConfig>,
-    pub character_home_top_support_lv_up_button: Option<UITextConfig>,
-    pub character_home_top_support_limit_break_button: Option<UITextConfig>,
-    pub character_home_top_new_team_edit_button: Option<UITextConfig>,
-    pub character_home_top_transfer_button: Option<UITextConfig>,
-    pub character_home_top_trained_chara_root_short_button: Option<UITextConfig>,
-    pub character_home_top_succession_only_chara_root_button: Option<UITextConfig>,
-    pub character_home_top_succession_only_start_button: Option<UITextConfig>,
-    pub character_home_top_succession_only_list_button: Option<UITextConfig>,
+    #[serde(default)]
+    pub disable_top_text: bool,
+    #[serde(alias = "character_home_top_card_root_button")]
+    pub root_trainee_button: Option<UITextConfig>,
+    #[serde(alias = "character_home_top_support_card_root_button")]
+    pub root_support_card_button: Option<UITextConfig>,
+    #[serde(alias = "character_home_top_trained_chara_root_button")]
+    pub root_veteran_button: Option<UITextConfig>,
+    #[serde(alias = "character_home_top_trained_chara_root_short_button")]
+    pub root_veteran_short_button: Option<UITextConfig>,
+    #[serde(alias = "character_home_top_succession_only_chara_root_button")]
+    pub root_legacies_button: Option<UITextConfig>,
+    #[serde(alias = "character_home_top_character_card_catalog_button")]
+    pub trainee_list_button: Option<UITextConfig>,
+    #[serde(alias = "character_home_top_card_lv_up_button")]
+    pub trainee_potential_lvl_up_button: Option<UITextConfig>,
+    #[serde(alias = "character_home_top_hint_lv_up_button")]
+    pub trainee_hint_lvl_up_button: Option<UITextConfig>,
+    #[serde(alias = "character_home_top_card_limit_break_button")]
+    pub trainee_star_unlock_button: Option<UITextConfig>,
+    #[serde(alias = "character_home_top_piece_exchange_button")]
+    pub trainee_star_piece_storage_button: Option<UITextConfig>,
+    #[serde(alias = "character_home_top_support_edit_button")]
+    pub support_card_deck_button: Option<UITextConfig>,
+    #[serde(alias = "character_home_top_support_sell_button")]
+    pub support_card_storage_button: Option<UITextConfig>,
+    #[serde(alias = "character_home_top_support_list_button")]
+    pub support_card_list_button: Option<UITextConfig>,
+    #[serde(alias = "character_home_top_support_lv_up_button")]
+    pub support_lvl_up_button: Option<UITextConfig>,
+    #[serde(alias = "character_home_top_support_limit_break_button")]
+    pub support_uncap_button: Option<UITextConfig>,
+    #[serde(alias = "character_home_top_trained_list_button")]
+    pub veteran_list_button: Option<UITextConfig>,
+    #[serde(alias = "character_home_top_new_team_edit_button")]
+    pub veteran_edit_team_button: Option<UITextConfig>,
+    #[serde(alias = "character_home_top_transfer_button")]
+    pub veteran_transfer_requests_button: Option<UITextConfig>,
+    #[serde(alias = "character_home_top_succession_only_start_button")]
+    pub legacies_scout_button: Option<UITextConfig>,
+    #[serde(alias = "character_home_top_succession_only_list_button")]
+    pub legacies_list_button: Option<UITextConfig>,
 }
 
 #[derive(Default)]
@@ -1981,7 +2000,8 @@ pub struct LocalizedDataConfig {
     pub character_note_top_gallery_button: Option<UITextConfig>,
     pub character_note_top_talk_gallery_button: Option<UITextConfig>,
 
-    pub buttons_override: Option<ButtonOverrides>,
+    #[serde(alias = "buttons_override")]
+    pub home_buttons_override: Option<ButtonOverrides>,
     pub gacha_buttons_override: Option<GachaButtonOverrides>,
 
     pub news_url: Option<String>,
@@ -1994,13 +2014,37 @@ pub struct LocalizedDataConfig {
 #[derive(Deserialize, Clone)]
 pub struct UITextConfig {
     pub text: Option<String>,
-    pub text2: Option<String>,
+    #[serde(alias = "text2")]
+    pub text_top: Option<String>,
     pub font_size: Option<i32>,
     pub line_spacing: Option<f32>,
+    pub horizontal_overflow: Option<i32>,
+    pub vertical_overflow: Option<i32>,
+    pub best_fit: Option<bool>,
+    pub min_size: Option<i32>,
+    pub max_size: Option<i32>,
+    pub text_anchor: Option<i32>,
+    pub content_size_fitter: Option<bool>,
+    pub sizedelta_x: Option<f32>,
+    pub sizedelta_y: Option<f32>,
+    pub anchored_position_x: Option<f32>,
+    pub anchored_position_y: Option<f32>,
+    pub anchor_min_x: Option<f32>,
+    pub anchor_min_y: Option<f32>,
+    pub anchor_max_x: Option<f32>,
+    pub anchor_max_y: Option<f32>,
+    pub pivot_x: Option<f32>,
+    pub pivot_y: Option<f32>,
+    pub offset_min_x: Option<f32>,
+    pub offset_min_y: Option<f32>,
+    pub offset_max_x: Option<f32>,
+    pub offset_max_y: Option<f32>,
     pub position_offset_x: Option<f32>,
     pub position_offset_y: Option<f32>,
-    pub position_offset_x2: Option<f32>,
-    pub position_offset_y2: Option<f32>,
+    #[serde(alias = "position_offset_x2")]
+    pub position_offset_x_top: Option<f32>,
+    #[serde(alias = "position_offset_y2")]
+    pub position_offset_y_top: Option<f32>,
 }
 
 impl Default for LocalizedDataConfig {
