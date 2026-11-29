@@ -109,6 +109,8 @@ pub struct Config {
     pub smaa: crate::core::hachimi::SmaaQuality,
     #[serde(default)]
     pub smaa_temporal: bool,
+    #[serde(default)]
+    pub custom_bloom: bool,
 }
 
 impl Config {

@@ -62,6 +62,8 @@ pub mod CameraData;
 pub mod CascadeShadow;
 mod CascadeShadowForRace;
 pub mod GallopRenderer;
+#[cfg(any(target_os = "windows", target_os = "android"))]
+mod FinalBlitPass;
 mod MainLightShadowCasterPass;
 pub mod StoryTimelineBg3DClipData;
 pub mod DialogManager;
@@ -291,6 +293,8 @@ pub fn init() {
     CascadeShadow::init(image);
     CascadeShadowForRace::init(image);
     GallopRenderer::init(image);
+    #[cfg(any(target_os = "windows", target_os = "android"))]
+    FinalBlitPass::init(image);
     MainLightShadowCasterPass::init(image);
     TweenAnimationTimelineComponent::init(image);
     TweenAnimationTimelineData::init(image);

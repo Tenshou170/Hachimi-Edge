@@ -58,6 +58,14 @@ pub fn render(editor: &ConfigEditor, config: &mut crate::core::hachimi::Config, 
             });
         }
     }
+    #[cfg(any(target_os = "windows", target_os = "android"))]
+    {
+        #[cfg(target_os = "windows")]
+        let custom_bloom = &mut config.windows.custom_bloom;
+        #[cfg(target_os = "android")]
+        let custom_bloom = &mut config.android.custom_bloom;
+        ConfigEditor::list_tile_switch(ui, t!("config_editor.custom_bloom"), custom_bloom, true);
+    }
     ConfigEditor::list_tile_combo(ui, t!("config_editor.aniso_level"), "aniso_level", &mut config.aniso_level, &[
         (AnisoLevel::Default, &t!("default")),
         (AnisoLevel::_2x, "2x"), (AnisoLevel::_4x, "4x"),

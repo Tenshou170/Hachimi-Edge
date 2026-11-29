@@ -223,6 +223,12 @@ pub struct Config {
     pub smaa: SmaaQuality,
     #[serde(default)]
     pub smaa_temporal: bool,
+    #[serde(default)]
+    pub custom_bloom: bool,
+    #[serde(default = "Config::default_bloom_threshold")]
+    pub custom_bloom_threshold: f32,
+    #[serde(default = "Config::default_bloom_intensity")]
+    pub custom_bloom_intensity: f32,
 }
 
 impl Config {
@@ -234,6 +240,8 @@ impl Config {
     fn default_gui_landscape_ratio() -> f32 { 1.0 }
     fn default_freeform_ui_scale_auto_ratio() -> f32 { 0.55 }
     fn default_one_f32() -> f32 { 1.0 }
+    fn default_bloom_threshold() -> f32 { 0.85 }
+    fn default_bloom_intensity() -> f32 { 0.65 }
 }
 
 #[derive(Deserialize, Serialize, Copy, Clone, Default, Eq, PartialEq)]
