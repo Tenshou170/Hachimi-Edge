@@ -1,0 +1,620 @@
+use std::collections::VecDeque;
+use std::ffi::{c_void, CStr};
+use std::sync::Mutex;
+
+use log::{info, warn};
+use once_cell::sync::Lazy;
+
+use crate::{
+    core::Hachimi,
+    il2cpp::{
+        api::{
+            il2cpp_class_get_methods, il2cpp_class_get_nested_types, il2cpp_field_get_offset,
+            il2cpp_free, il2cpp_method_get_name, il2cpp_method_get_param,
+            il2cpp_method_get_param_count, il2cpp_object_new, il2cpp_resolve_icall,
+            il2cpp_type_get_name,
+        },
+        symbols::{
+            get_assembly_image, get_class_opt, get_field_from_name, get_method_addr_opt, GCHandle,
+        },
+        types::*,
+    },
+};
+
+#[repr(C)]
+#[derive(Copy, Clone, Default)]
+struct RenderTargetIdentifier {
+    m_type: i32,
+    m_name_id: i32,
+    m_instance_id: i32,
+    _pad0: i32,
+    m_buffer_ptr: usize,
+    m_mip_level: i32,
+    m_cube_face: i32,
+    m_depth_slice: i32,
+    _pad1: i32,
+}
+
+#[repr(C)]
+#[derive(Copy, Clone, Default)]
+struct RenderTextureHandle {
+    id: i32,
+    width: i32,
+    height: i32,
+    _pad: i32,
+    rt_id: RenderTargetIdentifier,
+}
+
+struct ScratchRt {
+    handle: GCHandle,
+    rti: RenderTargetIdentifier,
+    width: i32,
+    height: i32,
+}
+
+#[cfg(target_os = "windows")]
+struct BloomJob {
+    src_ptr: usize,
+    dst_ptr: usize,
+    threshold: f32,
+    intensity: f32,
+    blur_size: f32,
+}
+
+static mut OFF_BLOOM_THRESHOLD: usize = usize::MAX;
+static mut OFF_BLOOM_INTENSITY: usize = usize::MAX;
+static mut OFF_BLOOM_BLUR_SIZE: usize = usize::MAX;
+
+static mut RT_CLASS: *mut Il2CppClass = std::ptr::null_mut();
+static mut RT_CTOR_ADDR: usize = 0;
+static mut RT_CREATE_ADDR: usize = 0;
+static mut RT_IS_CREATED_ADDR: usize = 0;
+static mut RT_RELEASE_ADDR: usize = 0;
+static mut OBJ_SET_HIDE_FLAGS_ADDR: usize = 0;
+static mut RTI_CTOR_TEX_ADDR: usize = 0;
+static mut CMD_BLIT_RTI_RTI_ADDR: usize = 0;
+#[cfg(target_os = "windows")]
+static mut CMD_ISSUE_PLUGIN_EVENT_ADDR: usize = 0;
+static mut GET_NATIVE_TEXTURE_PTR_ADDR: usize = 0;
+
+static SRC_RTS: Lazy<Mutex<Vec<ScratchRt>>> = Lazy::new(|| Mutex::new(Vec::with_capacity(4)));
+static DST_RTS: Lazy<Mutex<Vec<ScratchRt>>> = Lazy::new(|| Mutex::new(Vec::with_capacity(4)));
+static RETIRED_RTS: Lazy<Mutex<VecDeque<GCHandle>>> =
+    Lazy::new(|| Mutex::new(VecDeque::with_capacity(8)));
+#[cfg(target_os = "windows")]
+static BLOOM_JOB_QUEUE: Lazy<Mutex<VecDeque<BloomJob>>> =
+    Lazy::new(|| Mutex::new(VecDeque::with_capacity(8)));
+
+#[inline]
+fn is_custom_bloom_enabled() -> bool {
+    let cfg = Hachimi::instance().config.load();
+    #[cfg(target_os = "windows")]
+    {
+        cfg.windows.custom_bloom
+    }
+    #[cfg(target_os = "android")]
+    {
+        cfg.android.custom_bloom
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "android")))]
+    {
+        false
+    }
+}
+
+#[cfg(target_os = "windows")]
+extern "C" fn on_bloom_render_event(_event_id: i32) {
+    let item = BLOOM_JOB_QUEUE.lock().ok().and_then(|mut q| q.pop_front());
+    if let Some(job) = item {
+        if job.src_ptr != 0 && job.dst_ptr != 0 {
+            crate::windows::gui_impl::bloom::on_create_bloom_texture(
+                job.src_ptr as *mut c_void,
+                job.dst_ptr as *mut c_void,
+                job.threshold,
+                job.intensity,
+                job.blur_size,
+            );
+        }
+    }
+}
+
+#[inline]
+unsafe fn read_param<T: Copy>(param: *mut u8, off: usize) -> Option<T> {
+    if param.is_null() || off == usize::MAX {
+        None
+    } else {
+        Some((param.add(off) as *const T).read_unaligned())
+    }
+}
+
+fn retire_rt(handle: GCHandle) {
+    if let Ok(mut retired) = RETIRED_RTS.lock() {
+        retired.push_back(handle);
+        while retired.len() > 6 {
+            if let Some(old) = retired.pop_front() {
+                let old_obj = old.target();
+                if !old_obj.is_null() && unsafe { RT_RELEASE_ADDR != 0 } {
+                    unsafe {
+                        let release: extern "C" fn(*mut Il2CppObject) =
+                            std::mem::transmute(RT_RELEASE_ADDR);
+                        release(old_obj);
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn ensure_scratch_rt(
+    pool: &Mutex<Vec<ScratchRt>>,
+    width: i32,
+    height: i32,
+) -> Option<(RenderTargetIdentifier, usize)> {
+    let mut guard = pool.lock().ok()?;
+    let mut i = 0;
+    while i < guard.len() {
+        let obj = guard[i].handle.target();
+        let alive = !obj.is_null()
+            && if unsafe { RT_IS_CREATED_ADDR != 0 } {
+                let is_created: extern "C" fn(*mut Il2CppObject) -> bool =
+                    unsafe { std::mem::transmute(RT_IS_CREATED_ADDR) };
+                is_created(obj)
+            } else {
+                true
+            };
+        if !alive {
+            let dead = guard.remove(i);
+            retire_rt(dead.handle);
+            continue;
+        }
+        if guard[i].width == width && guard[i].height == height {
+            let get_native: extern "C" fn(*mut Il2CppObject) -> usize =
+                unsafe { std::mem::transmute(GET_NATIVE_TEXTURE_PTR_ADDR) };
+            let ptr = get_native(obj);
+            if ptr != 0 {
+                return Some((guard[i].rti, ptr));
+            }
+            let dead = guard.remove(i);
+            retire_rt(dead.handle);
+            continue;
+        }
+        i += 1;
+    }
+
+    if guard.len() >= 4 {
+        let oldest = guard.remove(0);
+        retire_rt(oldest.handle);
+    }
+
+    unsafe {
+        if RT_CLASS.is_null()
+            || RT_CTOR_ADDR == 0
+            || RT_CREATE_ADDR == 0
+            || RTI_CTOR_TEX_ADDR == 0
+            || GET_NATIVE_TEXTURE_PTR_ADDR == 0
+        {
+            return None;
+        }
+        let rt = il2cpp_object_new(RT_CLASS);
+        if rt.is_null() {
+            return None;
+        }
+        let ctor: extern "C" fn(*mut Il2CppObject, i32, i32, i32) =
+            std::mem::transmute(RT_CTOR_ADDR);
+        ctor(rt, width, height, 0);
+
+        // HideFlags.HideAndDontSave (61) prevents Resources.UnloadUnusedAssets() from destroying it
+        if OBJ_SET_HIDE_FLAGS_ADDR != 0 {
+            let set_flags: extern "C" fn(*mut Il2CppObject, i32) =
+                std::mem::transmute(OBJ_SET_HIDE_FLAGS_ADDR);
+            set_flags(rt, 61);
+        }
+
+        let create: extern "C" fn(*mut Il2CppObject) -> bool = std::mem::transmute(RT_CREATE_ADDR);
+        if !create(rt) {
+            return None;
+        }
+
+        let get_native: extern "C" fn(*mut Il2CppObject) -> usize =
+            std::mem::transmute(GET_NATIVE_TEXTURE_PTR_ADDR);
+        let native_ptr = get_native(rt);
+        if native_ptr == 0 {
+            return None;
+        }
+
+        let mut rti = RenderTargetIdentifier::default();
+        let rti_ctor: extern "C" fn(*mut RenderTargetIdentifier, *mut Il2CppObject) =
+            std::mem::transmute(RTI_CTOR_TEX_ADDR);
+        rti_ctor(&mut rti, rt);
+
+        guard.push(ScratchRt {
+            handle: GCHandle::new(rt, false),
+            rti,
+            width,
+            height,
+        });
+        Some((rti, native_ptr))
+    }
+}
+
+fn replace_bloom_texture(
+    cmd: *mut Il2CppObject,
+    param: *mut u8,
+    src_h: RenderTextureHandle,
+    res_h: RenderTextureHandle,
+) {
+    if !is_custom_bloom_enabled() || cmd.is_null() {
+        return;
+    }
+    #[cfg(target_os = "android")]
+    if !crate::android::gui_impl::render_hook::has_gl_context() {
+        return;
+    }
+    unsafe {
+        if CMD_BLIT_RTI_RTI_ADDR == 0 {
+            return;
+        }
+        #[cfg(target_os = "windows")]
+        if CMD_ISSUE_PLUGIN_EVENT_ADDR == 0 {
+            return;
+        }
+        if src_h.width < 64 || src_h.height < 64 || res_h.width < 16 || res_h.height < 16 {
+            return;
+        }
+
+        let threshold = read_param::<f32>(param, OFF_BLOOM_THRESHOLD).unwrap_or(0.85);
+        let intensity = read_param::<f32>(param, OFF_BLOOM_INTENSITY).unwrap_or(1.0);
+        let blur_size = read_param::<f32>(param, OFF_BLOOM_BLUR_SIZE).unwrap_or(2.0);
+
+        #[allow(unused_mut)]
+        let mut src_w = (src_h.width / 2).max(256);
+        #[allow(unused_mut)]
+        let mut src_h_px = (src_h.height / 2).max(256);
+        #[cfg(target_os = "android")]
+        {
+            // Cap short side to 720px on mobile to save TBDR memory bandwidth at 2x/4x render scale
+            let short_side = src_w.min(src_h_px);
+            if short_side > 720 {
+                let scale = 720.0 / short_side as f32;
+                src_w = ((src_w as f32 * scale) as i32).max(256);
+                src_h_px = ((src_h_px as f32 * scale) as i32).max(256);
+            }
+        }
+        let dst_w = res_h.width.max(64);
+        let dst_h = res_h.height.max(64);
+
+        let Some((src_rti, src_ptr)) = ensure_scratch_rt(&SRC_RTS, src_w, src_h_px) else {
+            return;
+        };
+        let Some((dst_rti, dst_ptr)) = ensure_scratch_rt(&DST_RTS, dst_w, dst_h) else {
+            return;
+        };
+
+        let blit: extern "C" fn(
+            *mut Il2CppObject,
+            *const RenderTargetIdentifier,
+            *const RenderTargetIdentifier,
+        ) = std::mem::transmute(CMD_BLIT_RTI_RTI_ADDR);
+
+        // 1. Copy & resolve source RT into our non-MSAA scratch source RT
+        blit(cmd, &src_h.rt_id, &src_rti);
+
+        // 2. Run our 13-tap mip-chain bloom from src_rt -> dst_rt on the render thread
+        #[cfg(target_os = "windows")]
+        {
+            if let Ok(mut q) = BLOOM_JOB_QUEUE.lock() {
+                if q.len() >= 16 {
+                    q.pop_front();
+                }
+                q.push_back(BloomJob {
+                    src_ptr,
+                    dst_ptr,
+                    threshold,
+                    intensity,
+                    blur_size,
+                });
+            }
+            let issue: extern "C" fn(*mut Il2CppObject, usize, i32) =
+                std::mem::transmute(CMD_ISSUE_PLUGIN_EVENT_ADDR);
+            issue(cmd, on_bloom_render_event as usize, 1);
+        }
+        #[cfg(target_os = "android")]
+        {
+            crate::android::gui_impl::bloom::enqueue_bloom_job(
+                src_ptr as u32,
+                dst_ptr as u32,
+                src_w as u32,
+                src_h_px as u32,
+                dst_w as u32,
+                dst_h as u32,
+                threshold,
+                intensity,
+                blur_size,
+            );
+        }
+
+        // 3. Overwrite Cygames's returned bloom temporary RT with our clean bloom texture
+        blit(cmd, &dst_rti, &res_h.rt_id);
+    }
+}
+
+#[cfg(target_os = "windows")]
+type CreateBloomTexture4Fn = extern "C" fn(
+    sret: *mut RenderTextureHandle,
+    this: *mut Il2CppObject,
+    context: *mut usize,
+    cmd: *mut Il2CppObject,
+    param: *mut u8,
+    source: *const RenderTextureHandle,
+    method: *const c_void,
+) -> *mut RenderTextureHandle;
+
+#[cfg(target_os = "windows")]
+extern "C" fn CreateBloomTexture4(
+    sret: *mut RenderTextureHandle,
+    this: *mut Il2CppObject,
+    context: *mut usize,
+    cmd: *mut Il2CppObject,
+    param: *mut u8,
+    source: *const RenderTextureHandle,
+    method: *const c_void,
+) -> *mut RenderTextureHandle {
+    let ret = get_orig_fn!(CreateBloomTexture4, CreateBloomTexture4Fn)(
+        sret, this, context, cmd, param, source, method,
+    );
+    if !source.is_null() && !ret.is_null() {
+        replace_bloom_texture(cmd, param, unsafe { *source }, unsafe { *ret });
+    }
+    ret
+}
+
+#[cfg(target_os = "windows")]
+type CreateBloomTexture5Fn = extern "C" fn(
+    sret: *mut RenderTextureHandle,
+    this: *mut Il2CppObject,
+    context: *mut usize,
+    cmd: *mut Il2CppObject,
+    param: *mut u8,
+    source: *const RenderTextureHandle,
+    down_sample: *const RenderTextureHandle,
+    method: *const c_void,
+) -> *mut RenderTextureHandle;
+
+#[cfg(target_os = "windows")]
+extern "C" fn CreateBloomTexture5(
+    sret: *mut RenderTextureHandle,
+    this: *mut Il2CppObject,
+    context: *mut usize,
+    cmd: *mut Il2CppObject,
+    param: *mut u8,
+    source: *const RenderTextureHandle,
+    down_sample: *const RenderTextureHandle,
+    method: *const c_void,
+) -> *mut RenderTextureHandle {
+    let ret = get_orig_fn!(CreateBloomTexture5, CreateBloomTexture5Fn)(
+        sret,
+        this,
+        context,
+        cmd,
+        param,
+        source,
+        down_sample,
+        method,
+    );
+    if !source.is_null() && !ret.is_null() {
+        replace_bloom_texture(cmd, param, unsafe { *source }, unsafe { *ret });
+    }
+    ret
+}
+
+#[cfg(target_os = "android")]
+type CreateBloomTexture4Fn = extern "C" fn(
+    this: *mut Il2CppObject,
+    context: *mut usize,
+    cmd: *mut Il2CppObject,
+    param: *mut u8,
+    source: RenderTextureHandle,
+    method: *const c_void,
+) -> RenderTextureHandle;
+
+#[cfg(target_os = "android")]
+extern "C" fn CreateBloomTexture4(
+    this: *mut Il2CppObject,
+    context: *mut usize,
+    cmd: *mut Il2CppObject,
+    param: *mut u8,
+    source: RenderTextureHandle,
+    method: *const c_void,
+) -> RenderTextureHandle {
+    let ret = get_orig_fn!(CreateBloomTexture4, CreateBloomTexture4Fn)(
+        this, context, cmd, param, source, method,
+    );
+    replace_bloom_texture(cmd, param, source, ret);
+    ret
+}
+
+#[cfg(target_os = "android")]
+type CreateBloomTexture5Fn = extern "C" fn(
+    this: *mut Il2CppObject,
+    context: *mut usize,
+    cmd: *mut Il2CppObject,
+    param: *mut u8,
+    source: RenderTextureHandle,
+    down_sample: RenderTextureHandle,
+    method: *const c_void,
+) -> RenderTextureHandle;
+
+#[cfg(target_os = "android")]
+extern "C" fn CreateBloomTexture5(
+    this: *mut Il2CppObject,
+    context: *mut usize,
+    cmd: *mut Il2CppObject,
+    param: *mut u8,
+    source: RenderTextureHandle,
+    down_sample: RenderTextureHandle,
+    method: *const c_void,
+) -> RenderTextureHandle {
+    let ret = get_orig_fn!(CreateBloomTexture5, CreateBloomTexture5Fn)(
+        this,
+        context,
+        cmd,
+        param,
+        source,
+        down_sample,
+        method,
+    );
+    replace_bloom_texture(cmd, param, source, ret);
+    ret
+}
+
+unsafe fn struct_field_offset(klass: *mut Il2CppClass, name: &CStr) -> usize {
+    let f = get_field_from_name(klass, name);
+    if f.is_null() {
+        return usize::MAX;
+    }
+    il2cpp_field_get_offset(f).saturating_sub(0x10)
+}
+
+unsafe fn find_method_by_param_types(
+    klass: *mut Il2CppClass,
+    name: &str,
+    expected_types: &[&str],
+) -> usize {
+    let mut miter: *mut c_void = std::ptr::null_mut();
+    loop {
+        let m = il2cpp_class_get_methods(klass, &mut miter);
+        if m.is_null() {
+            break;
+        }
+        let mname = CStr::from_ptr(il2cpp_method_get_name(m)).to_string_lossy();
+        if mname != name {
+            continue;
+        }
+        let pcnt = il2cpp_method_get_param_count(m) as usize;
+        if pcnt != expected_types.len() {
+            continue;
+        }
+        let mut matched = true;
+        for (i, expected) in expected_types.iter().enumerate() {
+            let pt_ptr = il2cpp_type_get_name(il2cpp_method_get_param(m, i as u32));
+            if pt_ptr.is_null() {
+                matched = false;
+                break;
+            }
+            let pt = CStr::from_ptr(pt_ptr).to_string_lossy().into_owned();
+            il2cpp_free(pt_ptr as *mut c_void);
+            if pt != *expected {
+                matched = false;
+                break;
+            }
+        }
+        if matched {
+            return (*m).methodPointer;
+        }
+    }
+    0
+}
+
+pub fn init(umamusume: *const Il2CppImage) {
+    let Some(dof_class) =
+        get_class_opt(umamusume, c"Gallop.RenderPipeline", c"DofDiffusionBloomOverlayPass")
+    else {
+        return;
+    };
+    let Ok(core_img) = get_assembly_image(c"UnityEngine.CoreModule") else {
+        return;
+    };
+    let Some(cmd_class) = get_class_opt(core_img, c"UnityEngine.Rendering", c"CommandBuffer")
+    else {
+        return;
+    };
+    let Some(rti_class) =
+        get_class_opt(core_img, c"UnityEngine.Rendering", c"RenderTargetIdentifier")
+    else {
+        return;
+    };
+    let Some(rt_class) = get_class_opt(core_img, c"UnityEngine", c"RenderTexture") else {
+        return;
+    };
+
+    unsafe {
+        let mut niter: *mut c_void = std::ptr::null_mut();
+        loop {
+            let nested = il2cpp_class_get_nested_types(dof_class, &mut niter);
+            if nested.is_null() {
+                break;
+            }
+            let cname = CStr::from_ptr((*nested).name).to_string_lossy();
+            if cname == "Parameter" {
+                OFF_BLOOM_THRESHOLD = struct_field_offset(nested, c"BloomThreshold");
+                OFF_BLOOM_INTENSITY = struct_field_offset(nested, c"BloomIntensity");
+                OFF_BLOOM_BLUR_SIZE = struct_field_offset(nested, c"BloomBlurSize");
+                break;
+            }
+        }
+
+        RT_CLASS = rt_class;
+        RT_CTOR_ADDR = find_method_by_param_types(
+            rt_class,
+            ".ctor",
+            &["System.Int32", "System.Int32", "System.Int32"],
+        );
+        RT_CREATE_ADDR = get_method_addr_opt(rt_class, c"Create", 0).unwrap_or(0);
+        RT_IS_CREATED_ADDR = get_method_addr_opt(rt_class, c"IsCreated", 0).unwrap_or(0);
+        RT_RELEASE_ADDR = get_method_addr_opt(rt_class, c"Release", 0).unwrap_or(0);
+        if let Some(obj_class) = get_class_opt(core_img, c"UnityEngine", c"Object") {
+            OBJ_SET_HIDE_FLAGS_ADDR =
+                get_method_addr_opt(obj_class, c"set_hideFlags", 1).unwrap_or(0);
+        }
+        RTI_CTOR_TEX_ADDR =
+            find_method_by_param_types(rti_class, ".ctor", &["UnityEngine.Texture"]);
+        CMD_BLIT_RTI_RTI_ADDR = find_method_by_param_types(
+            cmd_class,
+            "Blit",
+            &[
+                "UnityEngine.Rendering.RenderTargetIdentifier",
+                "UnityEngine.Rendering.RenderTargetIdentifier",
+            ],
+        );
+        #[cfg(target_os = "windows")]
+        {
+            CMD_ISSUE_PLUGIN_EVENT_ADDR = il2cpp_resolve_icall(
+                c"UnityEngine.Rendering.CommandBuffer::IssuePluginEventInternal(System.IntPtr,System.Int32)".as_ptr(),
+            );
+        }
+        GET_NATIVE_TEXTURE_PTR_ADDR =
+            il2cpp_resolve_icall(c"UnityEngine.Texture::GetNativeTexturePtr()".as_ptr());
+
+        #[cfg(target_os = "windows")]
+        let issue_missing = CMD_ISSUE_PLUGIN_EVENT_ADDR == 0;
+        #[cfg(target_os = "android")]
+        let issue_missing = false;
+
+        if RT_CTOR_ADDR == 0
+            || RT_CREATE_ADDR == 0
+            || RTI_CTOR_TEX_ADDR == 0
+            || CMD_BLIT_RTI_RTI_ADDR == 0
+            || issue_missing
+            || GET_NATIVE_TEXTURE_PTR_ADDR == 0
+        {
+            warn!(
+                "ImprovedBloom: missing Unity bindings (rt_ctor={:#x} rt_create={:#x} rti_ctor={:#x} blit={:#x} native={:#x})",
+                RT_CTOR_ADDR,
+                RT_CREATE_ADDR,
+                RTI_CTOR_TEX_ADDR,
+                CMD_BLIT_RTI_RTI_ADDR,
+                GET_NATIVE_TEXTURE_PTR_ADDR
+            );
+            return;
+        }
+
+        if let Some(addr) = get_method_addr_opt(dof_class, c"CreateBloomTexture", 4) {
+            new_hook!(addr, CreateBloomTexture4);
+        }
+        if let Some(addr) = get_method_addr_opt(dof_class, c"CreateBloomTexture", 5) {
+            new_hook!(addr, CreateBloomTexture5);
+        }
+
+        info!("Improved Bloom hook ready");
+    }
+}

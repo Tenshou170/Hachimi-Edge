@@ -43,6 +43,14 @@ fn eglGetCurrentContext() -> *mut c_void {
     orig_fn()
 }
 
+static mut GLBINDTEXTURE_ADDR: usize = 0;
+type GlBindTextureFn = extern "C" fn(target: c_uint, texture: c_uint);
+extern "C" fn glBindTexture_hook(target: c_uint, texture: c_uint) {
+    super::bloom::on_gl_bind_texture(target, texture);
+    let orig_fn: GlBindTextureFn = unsafe { std::mem::transmute(GLBINDTEXTURE_ADDR) };
+    orig_fn(target, texture);
+}
+
 // Performance critical, store the trampoline addr directly
 static mut EGLSWAPBUFFERS_ADDR: usize = 0;
 type EGLSwapBuffersFn = extern "C" fn(display: EGLDisplay, surface: EGLSurface) -> EGLBoolean;
@@ -143,6 +151,23 @@ static LAST_EGL_CONTEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::Ato
 static mut PAINTER: Option<egui_glow::Painter> = None;
 static mut SMAA_PASS: Option<super::smaa::SmaaPass> = None;
 
+pub fn has_gl_context() -> bool {
+    LAST_EGL_CONTEXT.load(std::sync::atomic::Ordering::Acquire) != 0
+}
+
+pub fn get_gl_and_context() -> Option<(Arc<glow::Context>, usize)> {
+    let ctx = eglGetCurrentContext() as usize;
+    if ctx == 0 || unsafe { EGLGETPROCADDRESS_ADDR } == 0 {
+        return None;
+    }
+    if let Some(painter) = unsafe { PAINTER.as_ref() } {
+        if LAST_EGL_CONTEXT.load(std::sync::atomic::Ordering::Acquire) == ctx {
+            return Some((painter.gl().clone(), ctx));
+        }
+    }
+    Some((Arc::new(init_gl()), ctx))
+}
+
 fn init_painter(context: *mut c_void) -> Result<&'static mut egui_glow::Painter, Error> {
     let ctx_usize = context as usize;
     let last = LAST_EGL_CONTEXT.load(std::sync::atomic::Ordering::Acquire);
@@ -217,6 +242,26 @@ fn init_internal() -> Result<(), Error> {
         EGLSWAPBUFFERS_ADDR = Hachimi::instance().interceptor.hook(swap_addr as usize, eglSwapBuffers as usize)?;
         EGLGETPROCADDRESS_ADDR = get_proc_addr as usize;
         EGLQUERYSURFACE_ADDR = query_surface_addr as usize;
+
+        let egl_get_proc: EGLGetProcAddressFn = std::mem::transmute(get_proc_addr);
+        let mut bind_tex_addr = egl_get_proc(c"glBindTexture".as_ptr());
+        if bind_tex_addr.is_null() {
+            let gles = libc::dlopen(c"libGLESv3.so".as_ptr(), libc::RTLD_LAZY);
+            if !gles.is_null() {
+                bind_tex_addr = libc::dlsym(gles, c"glBindTexture".as_ptr());
+            }
+        }
+        if !bind_tex_addr.is_null() {
+            match Hachimi::instance().interceptor.hook(bind_tex_addr as usize, glBindTexture_hook as usize) {
+                Ok(orig) => {
+                    GLBINDTEXTURE_ADDR = orig;
+                    info!("Hooked glBindTexture for Improved Bloom");
+                }
+                Err(e) => {
+                    warn!("Failed to hook glBindTexture: {}", e);
+                }
+            }
+        }
     }
 
     Ok(())
