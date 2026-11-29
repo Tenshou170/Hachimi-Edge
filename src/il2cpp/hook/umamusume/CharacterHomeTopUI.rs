@@ -22,6 +22,7 @@ struct StoredPosition {
     applied: Vector2_t,
 }
 
+// Keep cached baselines across UI refreshes; Unity reuses these RectTransforms without resetting their positions.
 static ORIGINAL_POSITIONS: Lazy<Mutex<HashMap<i32, StoredPosition>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 
 type UpdateViewFn = extern "C" fn(this: *mut Il2CppObject);
@@ -39,10 +40,6 @@ extern "C" fn UpdateView(this: *mut Il2CppObject) {
         return;
     }
 
-    if let Ok(mut map) = ORIGINAL_POSITIONS.lock() {
-        map.clear();
-    }
-    
     // call the UI first
     get_orig_fn!(UpdateView, UpdateViewFn)(this);
     

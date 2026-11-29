@@ -18,13 +18,7 @@ use std::sync::Mutex;
 use std::ptr::null_mut;
 use once_cell::sync::Lazy;
 
-#[derive(Clone, Copy)]
-struct StoredPosition {
-    base: Vector2_t,
-    applied: Vector2_t,
-}
-
-static ORIGINAL_POSITIONS: Lazy<Mutex<HashMap<i32, StoredPosition>>> = Lazy::new(|| Mutex::new(HashMap::new()));
+static ORIGINAL_POSITIONS: Lazy<Mutex<HashMap<i32, Vector2_t>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 
 static mut DAILY_TEXT_SET_FIELD: *mut FieldInfo = null_mut();
 static mut DRAW_COUNT_TEXT_SET_FIELD: *mut FieldInfo = null_mut();
@@ -473,39 +467,31 @@ fn apply_rect_offset(obj: *mut Il2CppObject, config: &UITextConfig) {
         || offset_x.is_some()
         || offset_y.is_some()
     {
-        let instance_id = Object::get_instanceID(rect_transform);
         let current_pos = RectTransform::get_anchoredPosition(rect_transform);
 
-        let target_pos = {
-            let mut map = ORIGINAL_POSITIONS.lock().unwrap();
-            let base_pos = match map.get(&instance_id) {
-                Some(stored)
-                    if (current_pos.x - stored.applied.x).abs() < 1e-3
-                        && (current_pos.y - stored.applied.y).abs() < 1e-3 =>
-                {
-                    stored.base
-                }
-                _ => current_pos,
-            };
-
-            let target_pos = Vector2_t {
-                x: config.anchored_position_x.unwrap_or(base_pos.x) + offset_x.unwrap_or(0.0),
-                y: config.anchored_position_y.unwrap_or(base_pos.y) + offset_y.unwrap_or(0.0),
-            };
-
-            map.insert(instance_id, StoredPosition {
-                base: base_pos,
-                applied: target_pos,
-            });
-            target_pos
+        let (base_x, base_y) = get_or_store_original_position(rect_transform, current_pos.x, current_pos.y);
+        let target_pos = Vector2_t {
+            x: config.anchored_position_x.unwrap_or(base_x) + offset_x.unwrap_or(0.0),
+            y: config.anchored_position_y.unwrap_or(base_y) + offset_y.unwrap_or(0.0),
         };
-
-        if (current_pos.x - target_pos.x).abs() >= 0.01
-            || (current_pos.y - target_pos.y).abs() >= 0.01
-        {
-            RectTransform::set_anchoredPosition(rect_transform, target_pos);
-        }
+        RectTransform::set_anchoredPosition(rect_transform, target_pos);
     }
+}
+
+fn get_or_store_original_position(
+    rect_transform: *mut Il2CppObject,
+    current_x: f32,
+    current_y: f32,
+) -> (f32, f32) {
+    let Ok(mut map) = ORIGINAL_POSITIONS.lock() else {
+        return (current_x, current_y);
+    };
+
+    let base_pos = map.entry(Object::get_instanceID(rect_transform)).or_insert(Vector2_t {
+        x: current_x,
+        y: current_y,
+    });
+    (base_pos.x, base_pos.y)
 }
 
 fn get_rect_transform(obj: *mut Il2CppObject) -> Option<*mut Il2CppObject> {
