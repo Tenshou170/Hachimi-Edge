@@ -3,7 +3,8 @@ use crate::{
     il2cpp::{
         ext::{Il2CppObjectExt, StringExt},
         hook::{
-            UnityEngine_CoreModule::{Component, GameObject, Object, RectTransform},
+            UnityEngine_CoreModule::{Behaviour, Component, GameObject, Object, RectTransform},
+            UnityEngine_UI::ContentSizeFitter,
             UnityEngine_UI::Text as UIText,
         },
         symbols::{get_field_from_name, get_field_object_value, get_method_addr},
@@ -15,17 +16,9 @@ use super::{GachaExecutableUnit, PartsHorizontalTextSet};
 use std::collections::HashMap;
 use std::sync::Mutex;
 use std::ptr::null_mut;
-use std::sync::atomic::{AtomicBool, Ordering};
 use once_cell::sync::Lazy;
 
-#[derive(Clone, Copy)]
-struct StoredPosition {
-    base: Vector2_t,
-    applied: Vector2_t,
-}
-
-static ORIGINAL_POSITIONS: Lazy<Mutex<HashMap<i32, StoredPosition>>> = Lazy::new(|| Mutex::new(HashMap::new()));
-static FORCE_POSITION_REFRESH: AtomicBool = AtomicBool::new(false);
+static ORIGINAL_POSITIONS: Lazy<Mutex<HashMap<i32, Vector2_t>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 
 static mut DAILY_TEXT_SET_FIELD: *mut FieldInfo = null_mut();
 static mut DRAW_COUNT_TEXT_SET_FIELD: *mut FieldInfo = null_mut();
@@ -55,9 +48,7 @@ extern "C" fn InitializeJp(this: *mut Il2CppObject, executable: *mut Il2CppObjec
     get_orig_fn!(InitializeJp, InitializeJpFn)(this, executable, card_type, ticket_counter, on_success, is_only_one, index, is_small, open_dialog_type);
 
     if this.is_null() || executable.is_null() { return; }
-    FORCE_POSITION_REFRESH.store(true, Ordering::Relaxed);
     apply_gacha_button_config(this, executable);
-    FORCE_POSITION_REFRESH.store(false, Ordering::Relaxed);
 }
 
 type InitializeOtherFn = extern "C" fn(this: *mut Il2CppObject, executable: *mut Il2CppObject, card_type: i32, ticket_counter: *mut Il2CppObject, on_success: *mut Il2CppObject, is_only_one: bool, index: i32);
@@ -65,9 +56,7 @@ extern "C" fn InitializeOther(this: *mut Il2CppObject, executable: *mut Il2CppOb
     get_orig_fn!(InitializeOther, InitializeOtherFn)(this, executable, card_type, ticket_counter, on_success, is_only_one, index);
 
     if this.is_null() || executable.is_null() { return; }
-    FORCE_POSITION_REFRESH.store(true, Ordering::Relaxed);
     apply_gacha_button_config(this, executable);
-    FORCE_POSITION_REFRESH.store(false, Ordering::Relaxed);
 }
 
 extern "C" fn SetButtonText(this: *mut Il2CppObject) {
@@ -325,6 +314,46 @@ fn apply_text_configuration(
     if let Some(font_size) = config.font_size {
         UIText::set_fontSize(main_label, font_size);
     }
+
+    if let Some(line_spacing) = config.line_spacing {
+        UIText::set_lineSpacing(main_label, line_spacing);
+    }
+
+    if let Some(horizontal_overflow) = config.horizontal_overflow {
+        UIText::set_horizontalOverflow(main_label, horizontal_overflow);
+    }
+
+    if let Some(vertical_overflow) = config.vertical_overflow {
+        UIText::set_verticalOverflow(main_label, vertical_overflow);
+    }
+
+    if let Some(best_fit) = config.best_fit {
+        UIText::set_resizeTextForBestFit(main_label, best_fit);
+    }
+
+    if let Some(min_size) = config.min_size {
+        UIText::set_resizeTextMinSize(main_label, min_size);
+    }
+
+    if let Some(max_size) = config.max_size {
+        UIText::set_resizeTextMaxSize(main_label, max_size);
+    }
+
+    if let Some(text_anchor) = config.text_anchor {
+        if (0..=8).contains(&text_anchor) {
+            UIText::set_alignment(main_label, unsafe { std::mem::transmute(text_anchor) });
+        }
+    }
+
+    if let Some(enabled) = config.content_size_fitter {
+        let go = Component::get_gameObject(main_label);
+        if !go.is_null() && Object::op_Implicit(go) {
+            let fitter = GameObject::GetComponent(go, ContentSizeFitter::type_object());
+            if !fitter.is_null() && Object::op_Implicit(fitter) {
+                Behaviour::set_enabled(fitter, enabled);
+            }
+        }
+    }
 }
 
 fn wipe_other_labels(main_label: *mut Il2CppObject, set: *mut Il2CppObject) {
@@ -369,48 +398,100 @@ fn apply_rect_offset(obj: *mut Il2CppObject, config: &UITextConfig) {
     let offset_x = config.position_offset_x;
     let offset_y = config.position_offset_y;
 
-    if offset_x.is_none() && offset_y.is_none() { return; }
+    let has_rect_overrides = config.sizedelta_x.is_some()
+        || config.sizedelta_y.is_some()
+        || config.pivot_x.is_some()
+        || config.pivot_y.is_some()
+        || config.anchor_min_x.is_some()
+        || config.anchor_min_y.is_some()
+        || config.anchor_max_x.is_some()
+        || config.anchor_max_y.is_some()
+        || config.offset_min_x.is_some()
+        || config.offset_min_y.is_some()
+        || config.offset_max_x.is_some()
+        || config.offset_max_y.is_some()
+        || config.anchored_position_x.is_some()
+        || config.anchored_position_y.is_some()
+        || offset_x.is_some()
+        || offset_y.is_some();
+
+    if !has_rect_overrides { return; }
 
     let Some(rect_transform) = get_rect_transform(obj) else { return; };
     if rect_transform.is_null() || !Object::op_Implicit(rect_transform) { return; }
-    let Some((get_pos_fn, set_pos_fn)) = get_position_functions(rect_transform) else { return; };
 
-    let instance_id = Object::get_instanceID(rect_transform);
-    let current_pos = get_pos_fn(rect_transform);
+    if config.sizedelta_x.is_some() || config.sizedelta_y.is_some() {
+        let mut size_delta = RectTransform::get_sizeDelta(rect_transform);
+        if let Some(x) = config.sizedelta_x { size_delta.x = x; }
+        if let Some(y) = config.sizedelta_y { size_delta.y = y; }
+        RectTransform::set_sizeDelta(rect_transform, size_delta);
+    }
 
-    let mut map = ORIGINAL_POSITIONS.lock().unwrap();
-    let base_pos = if FORCE_POSITION_REFRESH.load(Ordering::Relaxed) {
-        map.insert(instance_id, StoredPosition {
-            base: current_pos,
-            applied: current_pos,
-        });
-        current_pos
-    } else {
-        match map.get(&instance_id) {
-            Some(stored) => {
-                if (current_pos.x - stored.applied.x).abs() < 0.1 && (current_pos.y - stored.applied.y).abs() < 0.1 {
-                    stored.base
-                } else {
-                    current_pos
-                }
-            }
-            None => current_pos,
-        }
+    if config.pivot_x.is_some() || config.pivot_y.is_some() {
+        let mut pivot = RectTransform::get_pivot(rect_transform);
+        if let Some(x) = config.pivot_x { pivot.x = x; }
+        if let Some(y) = config.pivot_y { pivot.y = y; }
+        RectTransform::set_pivot(rect_transform, pivot);
+    }
+
+    if config.anchor_min_x.is_some() || config.anchor_min_y.is_some() {
+        let mut anchor_min = RectTransform::get_anchorMin(rect_transform);
+        if let Some(x) = config.anchor_min_x { anchor_min.x = x; }
+        if let Some(y) = config.anchor_min_y { anchor_min.y = y; }
+        RectTransform::set_anchorMin(rect_transform, anchor_min);
+    }
+
+    if config.anchor_max_x.is_some() || config.anchor_max_y.is_some() {
+        let mut anchor_max = RectTransform::get_anchorMax(rect_transform);
+        if let Some(x) = config.anchor_max_x { anchor_max.x = x; }
+        if let Some(y) = config.anchor_max_y { anchor_max.y = y; }
+        RectTransform::set_anchorMax(rect_transform, anchor_max);
+    }
+
+    if config.offset_min_x.is_some() || config.offset_min_y.is_some() {
+        let mut offset_min = RectTransform::get_offsetMin(rect_transform);
+        if let Some(x) = config.offset_min_x { offset_min.x = x; }
+        if let Some(y) = config.offset_min_y { offset_min.y = y; }
+        RectTransform::set_offsetMin(rect_transform, offset_min);
+    }
+
+    if config.offset_max_x.is_some() || config.offset_max_y.is_some() {
+        let mut offset_max = RectTransform::get_offsetMax(rect_transform);
+        if let Some(x) = config.offset_max_x { offset_max.x = x; }
+        if let Some(y) = config.offset_max_y { offset_max.y = y; }
+        RectTransform::set_offsetMax(rect_transform, offset_max);
+    }
+
+    if config.anchored_position_x.is_some()
+        || config.anchored_position_y.is_some()
+        || offset_x.is_some()
+        || offset_y.is_some()
+    {
+        let current_pos = RectTransform::get_anchoredPosition(rect_transform);
+
+        let (base_x, base_y) = get_or_store_original_position(rect_transform, current_pos.x, current_pos.y);
+        let target_pos = Vector2_t {
+            x: config.anchored_position_x.unwrap_or(base_x) + offset_x.unwrap_or(0.0),
+            y: config.anchored_position_y.unwrap_or(base_y) + offset_y.unwrap_or(0.0),
+        };
+        RectTransform::set_anchoredPosition(rect_transform, target_pos);
+    }
+}
+
+fn get_or_store_original_position(
+    rect_transform: *mut Il2CppObject,
+    current_x: f32,
+    current_y: f32,
+) -> (f32, f32) {
+    let Ok(mut map) = ORIGINAL_POSITIONS.lock() else {
+        return (current_x, current_y);
     };
 
-    let target_x = base_pos.x + offset_x.unwrap_or(0.0);
-    let target_y = base_pos.y + offset_y.unwrap_or(0.0);
-    let target_pos = Vector2_t { x: target_x, y: target_y };
-
-    map.insert(instance_id, StoredPosition {
-        base: base_pos,
-        applied: target_pos,
+    let base_pos = map.entry(Object::get_instanceID(rect_transform)).or_insert(Vector2_t {
+        x: current_x,
+        y: current_y,
     });
-    drop(map);
-
-    if (current_pos.x - target_pos.x).abs() >= 0.01 || (current_pos.y - target_pos.y).abs() >= 0.01 {
-        set_pos_fn(rect_transform, target_pos);
-    }
+    (base_pos.x, base_pos.y)
 }
 
 fn get_rect_transform(obj: *mut Il2CppObject) -> Option<*mut Il2CppObject> {
@@ -444,27 +525,6 @@ fn get_rect_transform(obj: *mut Il2CppObject) -> Option<*mut Il2CppObject> {
         }
     } else {
         Some(rect_transform)
-    }
-}
-
-type GetAnchoredPositionFn = extern "C" fn(*mut Il2CppObject) -> Vector2_t;
-type SetAnchoredPositionFn = extern "C" fn(*mut Il2CppObject, Vector2_t);
-
-fn get_position_functions(rect_transform: *mut Il2CppObject) -> Option<(GetAnchoredPositionFn, SetAnchoredPositionFn)> {
-    let klass = unsafe { (*rect_transform).klass() };
-
-    let get_addr = get_method_addr(klass, c"get_anchoredPosition", 0);
-    let set_addr = get_method_addr(klass, c"set_anchoredPosition", 1);
-
-    if get_addr == 0 || set_addr == 0 {
-        return None;
-    }
-
-    unsafe {
-        Some((
-            std::mem::transmute(get_addr),
-            std::mem::transmute(set_addr),
-        ))
     }
 }
 
