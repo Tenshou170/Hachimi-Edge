@@ -50,7 +50,7 @@ use super::{
 #[cfg(target_os = "windows")]
 use crate::{
     core::game::Region,
-    windows::free_camera::{self, CameraScene},
+    core::free_camera::{self, CameraScene},
     il2cpp::{
         hook::UnityEngine_CoreModule::{Behaviour, Component, GameObject, Transform},
         utils::{vec3_add, vec3_sub, vec3_len_sq, vec3_dist_sq},

@@ -59,9 +59,9 @@ impl AppWindow for FreeCameraWindow {
                             .show(ui, |#[allow(unused_variables)] ui| {
                                 #[cfg(target_os = "windows")]
                                 {
-                                    use crate::windows::free_camera::FreeCameraMode;
+                                    use crate::core::free_camera::FreeCameraMode;
 
-                                    let fc = &mut self.config.windows.free_camera;
+                                    let fc = &mut self.config.free_camera;
 
                                     section_heading(ui, t!("free_camera.section_general"));
                                     ConfigEditor::list_tile_switch(
@@ -111,14 +111,14 @@ impl AppWindow for FreeCameraWindow {
                                     ConfigEditor::list_tile_switch(ui, t!("free_camera.live_disable_character_teleport"), &mut fc.live_disable_character_teleport, true);
                                     ConfigEditor::list_tile_switch(ui, t!("free_camera.live_force_all_characters_visible"), &mut fc.live_force_all_characters_visible, true);
 
-                                    let live_position_choices: Vec<(i32, &str)> = crate::windows::free_camera::LIVE_POSITION_CHOICES
+                                    let live_position_choices: Vec<(i32, &str)> = crate::core::free_camera::LIVE_POSITION_CHOICES
                                         .iter()
                                         .enumerate()
                                         .map(|(i, (name, _))| (i as i32, *name))
                                         .collect();
                                     ConfigEditor::list_tile_combo(ui, t!("free_camera.live_target_position"), "free_camera_live_target_position_win", &mut fc.live_target_position_index, &live_position_choices);
 
-                                    let live_part_choices: Vec<(i32, &str)> = crate::windows::free_camera::LIVE_PART_CHOICES
+                                    let live_part_choices: Vec<(i32, &str)> = crate::core::free_camera::LIVE_PART_CHOICES
                                         .iter()
                                         .enumerate()
                                         .map(|(i, (name, _))| (i as i32, *name))
@@ -200,7 +200,7 @@ impl AppWindow for FreeCameraWindow {
         if reset_clicked {
             #[cfg(target_os = "windows")]
             {
-                self.config.windows.free_camera = hachimi::Config::default().windows.free_camera;
+                self.config.free_camera = hachimi::Config::default().free_camera;
             }
         }
 

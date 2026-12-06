@@ -11,7 +11,7 @@ use crate::{
         symbols::get_method_addr,
         types::*,
     },
-    windows::free_camera,
+    core::free_camera,
 };
 
 use super::{HorseData, HorseRaceInfo};
@@ -47,7 +47,7 @@ type get_RunMotionSpeedFn = extern "C" fn(this: *mut Il2CppObject) -> f32;
 extern "C" fn get_RunMotionSpeed(this: *mut Il2CppObject) -> f32 {
     let result = get_orig_fn!(get_RunMotionSpeed, get_RunMotionSpeedFn)(this);
 
-    if !Hachimi::instance().config.load().windows.free_camera.enabled {
+    if !Hachimi::instance().config.load().free_camera.enabled {
         return result;
     }
 

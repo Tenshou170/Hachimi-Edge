@@ -4,7 +4,7 @@ use crate::{
         symbols::get_method_addr,
         types::*,
     },
-    windows::free_camera::{self, CameraScene},
+    core::free_camera::{self, CameraScene},
 };
 
 def_method_wrapper_fn!(set_ApplyNoise, SET_APPLY_NOISE_ADDR, (), this: *mut Il2CppObject, value: bool);

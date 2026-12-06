@@ -1,7 +1,7 @@
 use crate::il2cpp::{api::il2cpp_resolve_icall, symbols::get_method_addr, types::*};
 
 #[cfg(target_os = "windows")]
-use crate::windows::free_camera::{self, CameraScene};
+use crate::core::free_camera::{self, CameraScene};
 #[cfg(target_os = "windows")]
 type CameraGetFloatFn = extern "C" fn(this: *mut Il2CppObject) -> f32;
 #[cfg(target_os = "windows")]

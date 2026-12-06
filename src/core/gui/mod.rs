@@ -1541,7 +1541,7 @@ impl Gui {
         let race_playback_button_input = Self::race_playback_button_showing();
         let race_director_input = race_director_hud::showing();
         #[cfg(target_os = "windows")]
-        let free_camera_input_capture = crate::windows::free_camera::wants_windows_input_capture();
+        let free_camera_input_capture = crate::core::free_camera::wants_input_capture();
         #[cfg(not(target_os = "windows"))]
         let free_camera_input_capture = false;
 
@@ -1583,7 +1583,7 @@ impl Gui {
 
     #[cfg(target_os = "windows")]
     fn run_free_camera_overlay(&mut self, ctx: &egui::Context) {
-        let Some((content, alpha)) = crate::windows::free_camera::overlay_message() else {
+        let Some((content, alpha)) = crate::core::free_camera::overlay_message() else {
             return;
         };
 
@@ -2806,7 +2806,7 @@ impl Gui {
 
     pub fn is_empty(&self) -> bool {
         #[cfg(target_os = "windows")]
-        let free_camera_overlay = crate::windows::free_camera::has_overlay_message();
+        let free_camera_overlay = crate::core::free_camera::has_overlay_message();
         #[cfg(not(target_os = "windows"))]
         let free_camera_overlay = false;
 
@@ -3280,7 +3280,7 @@ pub fn save_and_reload_config(config: hachimi::Config) {
             #[cfg(target_os = "windows")]
             {
                 crate::windows::wnd_hook::apply_freeform_window_config();
-                crate::windows::free_camera::reload_runtime_config();
+                crate::core::free_camera::reload_runtime_config();
                 apply_pending_title();
             }
             t!("notification.config_saved").into_owned()

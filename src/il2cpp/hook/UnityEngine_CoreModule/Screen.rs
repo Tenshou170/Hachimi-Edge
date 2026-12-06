@@ -1,5 +1,11 @@
 use crate::il2cpp::{api::il2cpp_resolve_icall, types::*};
 
+#[cfg(target_os = "android")]
+use crate::il2cpp::symbols::get_method_addr;
+
+#[cfg(target_os = "android")]
+def_method_wrapper_fn!(get_orientation, GET_ORIENTATION_ADDR, ScreenOrientation,);
+
 #[cfg(target_os = "windows")]
 use crate::{core::Hachimi, il2cpp::symbols::{get_method, get_method_addr}};
 #[cfg(target_os = "windows")]
@@ -282,8 +288,11 @@ pub fn init(UnityEngine_CoreModule: *const Il2CppImage) {
         }
 
         #[cfg(target_os = "android")]
-        if SET_SLEEPTIMEOUT_ADDR != 0 {
-            new_hook!(SET_SLEEPTIMEOUT_ADDR, set_sleepTimeout_hook);
+        {
+            GET_ORIENTATION_ADDR = get_method_addr(Screen, c"get_orientation", 0);
+            if SET_SLEEPTIMEOUT_ADDR != 0 {
+                new_hook!(SET_SLEEPTIMEOUT_ADDR, set_sleepTimeout_hook);
+            }
         }
 
         if let Ok(method) = crate::il2cpp::symbols::get_method(Screen, c"get_safeArea", 0) {

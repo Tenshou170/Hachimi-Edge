@@ -4,7 +4,7 @@ use crate::{
         symbols::get_method_addr,
         types::*,
     },
-    windows::free_camera::{self, CameraScene},
+    core::free_camera::{self, CameraScene},
 };
 
 type UpdateCameraFn = extern "C" fn(this: *mut Il2CppObject);

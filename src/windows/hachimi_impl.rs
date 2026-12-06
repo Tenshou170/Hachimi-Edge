@@ -218,8 +218,6 @@ pub struct Config {
     #[serde(default)]
     pub taskbar_show_progress_on_schedule_book: bool,
     #[serde(default)]
-    pub free_camera: super::free_camera::FreeCameraConfig,
-    #[serde(default)]
     pub smaa: SmaaQuality,
     #[serde(default)]
     pub smaa_temporal: bool,

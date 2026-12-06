@@ -217,7 +217,6 @@ pub mod Unity_TextMeshPro;
 
 #[cfg(target_os = "windows")]
 pub mod UnityEngine_InputLegacyModule;
-#[cfg(target_os = "windows")]
 pub mod Unity_InputSystem;
 
 
@@ -249,10 +248,8 @@ pub fn init() {
     Unity_TextMeshPro::init();
 
     #[cfg(target_os = "windows")]
-    {
-        UnityEngine_InputLegacyModule::init();
-        Unity_InputSystem::init();
-    }
+    UnityEngine_InputLegacyModule::init();
+    Unity_InputSystem::init();
 
     // Umamusume
     LibNative_Runtime::init();

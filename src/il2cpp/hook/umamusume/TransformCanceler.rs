@@ -1,7 +1,7 @@
 use crate::{
     core::{game::Region, Hachimi},
     il2cpp::{symbols::get_method_addr, types::*},
-    windows::free_camera,
+    core::free_camera,
 };
 
 def_method_wrapper_fn!(get_IsCancelX, GET_IS_CANCEL_X_ADDR, bool, this: *mut Il2CppObject);

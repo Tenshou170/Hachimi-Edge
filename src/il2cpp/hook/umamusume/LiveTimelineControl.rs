@@ -10,7 +10,7 @@ use once_cell::sync::Lazy;
 
 use crate::{
     core::{game::Region, Hachimi},
-    windows::free_camera::{self, CameraScene},
+    core::free_camera::{self, CameraScene},
     il2cpp::{
         ext::Il2CppStringExt,
         symbols::{get_field_from_name, get_method_addr, get_method_addr_opt, IList},

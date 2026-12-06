@@ -1,5 +1,5 @@
 use crate::{
-    windows::free_camera::{self, CameraScene, FreeCameraMode},
+    core::free_camera::{self, CameraScene, FreeCameraMode},
     il2cpp::types::*,
 };
 

@@ -1227,6 +1227,8 @@ pub struct Config {
     #[serde(default)]
     pub race_director: RaceDirectorConfig,
     #[serde(default)]
+    pub free_camera: super::free_camera::FreeCameraConfig,
+    #[serde(default)]
     pub disabled_hooks: FnvHashSet<String>,
     #[serde(flatten)]
     pub caption: CaptionConfig,
