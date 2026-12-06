@@ -128,7 +128,17 @@ pub mod TapEffectController;
 pub mod MasterCharacterSystemText;
 pub mod Notification;
 #[cfg(target_os = "windows")]
+pub mod ILiveTimelineGroupDataWithName;
+#[cfg(target_os = "windows")]
+pub mod LiveTimelineKeyObjectData;
+#[cfg(target_os = "windows")]
+pub mod LiveTimelineKeyObjectDataList;
+#[cfg(target_os = "windows")]
+pub mod LiveTimelineObjectData;
+#[cfg(target_os = "windows")]
 mod LiveTimelineControl;
+#[cfg(target_os = "windows")]
+mod LiveTimelineCamera;
 #[cfg(target_os = "windows")]
 pub mod LiveTimelineWorkSheet;
 #[cfg(target_os = "windows")]
@@ -141,6 +151,16 @@ mod LiveTimelineKeyCameraLookAtData;
 mod LiveTimelineKeyMultiCameraPositionData;
 #[cfg(target_os = "windows")]
 mod CameraLookAt;
+#[cfg(target_os = "windows")]
+pub mod LiveA2UController;
+#[cfg(target_os = "windows")]
+pub mod LiveCameraCullingLayer_Helper;
+#[cfg(target_os = "windows")]
+pub mod LiveFadeController;
+#[cfg(target_os = "windows")]
+pub mod LiveFlashController;
+#[cfg(target_os = "windows")]
+pub mod MultiCameraComposite;
 #[cfg(target_os = "windows")]
 mod CharacterObject;
 #[cfg(target_os = "windows")]
@@ -340,13 +360,23 @@ pub fn init() {
         BackKeyInputManager::init(image);
         WindowsGamepadControl::init(image);
         MainGameInitializer::init(image);
+        ILiveTimelineGroupDataWithName::init(image);
+        LiveTimelineKeyObjectData::init(image);
+        LiveTimelineKeyObjectDataList::init(image);
+        LiveTimelineObjectData::init(image);
         LiveTimelineControl::init(image);
+        LiveTimelineCamera::init(image);
         LiveTimelineWorkSheet::init(image);
         LiveTimelineKeyPostFilmDataList::init(image);
         LiveTimelineKeyCameraPositionData::init(image);
         LiveTimelineKeyCameraLookAtData::init(image);
         LiveTimelineKeyMultiCameraPositionData::init(image);
         CameraLookAt::init(image);
+        LiveA2UController::init(image);
+        LiveCameraCullingLayer_Helper::init(image);
+        LiveFadeController::init(image);
+        LiveFlashController::init(image);
+        MultiCameraComposite::init(image);
         CharacterObject::init(image);
         LiveModelController::init(image);
         TransformCanceler::init(image);
