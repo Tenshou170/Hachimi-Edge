@@ -1,7 +1,13 @@
-use std::sync::Arc;
+use std::collections::VecDeque;
+use std::num::NonZeroU32;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc, Mutex,
+};
 
 use glow::HasContext;
 use log::{error, info};
+use once_cell::sync::Lazy;
 
 use crate::core::hachimi::SmaaQuality;
 
@@ -664,10 +670,6 @@ impl SmaaPass {
         self.targets.as_mut()
     }
 
-    pub fn apply(&mut self, width: i32, height: i32, quality: SmaaQuality, temporal: bool) {
-        self.apply_to_fbo(None, width, height, quality, temporal);
-    }
-
     pub fn apply_to_fbo(
         &mut self,
         target_fbo: Option<glow::NativeFramebuffer>,
@@ -929,4 +931,132 @@ impl Drop for SmaaPass {
             self.gl.delete_texture(self.search_tex);
         }
     }
+}
+
+struct PendingSmaaJob {
+    dst_tex_id: u32,
+    width: i32,
+    height: i32,
+    quality: SmaaQuality,
+    temporal: bool,
+}
+
+static GL_SMAA_STATE: Lazy<Mutex<Option<(usize, SmaaPass, glow::NativeFramebuffer)>>> =
+    Lazy::new(|| Mutex::new(None));
+static PENDING_SMAA_JOBS: Lazy<Mutex<VecDeque<PendingSmaaJob>>> =
+    Lazy::new(|| Mutex::new(VecDeque::with_capacity(8)));
+static HAS_PENDING_SMAA_JOBS: AtomicBool = AtomicBool::new(false);
+static IN_SMAA_PASS: AtomicBool = AtomicBool::new(false);
+static LOGGED_SCENE_SMAA: AtomicBool = AtomicBool::new(false);
+
+pub fn enqueue_smaa_job(
+    dst_tex_id: u32,
+    width: i32,
+    height: i32,
+    quality: SmaaQuality,
+    temporal: bool,
+) {
+    if dst_tex_id == 0 || width <= 0 || height <= 0 {
+        return;
+    }
+    if let Ok(mut q) = PENDING_SMAA_JOBS.lock() {
+        if q.len() >= 16 {
+            q.pop_front();
+        }
+        q.push_back(PendingSmaaJob {
+            dst_tex_id,
+            width,
+            height,
+            quality,
+            temporal,
+        });
+        HAS_PENDING_SMAA_JOBS.store(true, Ordering::Release);
+    }
+}
+
+pub fn on_gl_bind_texture(target: u32, texture: u32) {
+    if !HAS_PENDING_SMAA_JOBS.load(Ordering::Acquire)
+        || target != glow::TEXTURE_2D
+        || texture == 0
+        || IN_SMAA_PASS.load(Ordering::Acquire)
+    {
+        return;
+    }
+
+    let matched = if let Ok(mut q) = PENDING_SMAA_JOBS.lock() {
+        let pos = q.iter().position(|j| j.dst_tex_id == texture);
+        let item = pos.and_then(|idx| q.remove(idx));
+        if q.is_empty() {
+            HAS_PENDING_SMAA_JOBS.store(false, Ordering::Release);
+        }
+        item
+    } else {
+        None
+    };
+
+    let Some(job) = matched else {
+        return;
+    };
+    let Some(dst_nz) = NonZeroU32::new(job.dst_tex_id) else {
+        return;
+    };
+    let Some((gl, egl_ctx)) = super::render_hook::get_gl_and_context() else {
+        return;
+    };
+    let Ok(mut guard) = GL_SMAA_STATE.lock() else {
+        return;
+    };
+
+    IN_SMAA_PASS.store(true, Ordering::Release);
+
+    let needs_init = match guard.as_ref() {
+        Some((ctx, _, _)) => *ctx != egl_ctx,
+        None => true,
+    };
+    if needs_init {
+        if let Some((_, old_pass, old_fbo)) = guard.take() {
+            drop(old_pass);
+            unsafe { gl.delete_framebuffer(old_fbo) };
+        }
+        *guard = SmaaPass::new(gl.clone()).and_then(|pass| {
+            let fbo = unsafe { gl.create_framebuffer().ok()? };
+            Some((egl_ctx, pass, fbo))
+        });
+    }
+
+    if let Some((_, pass, dst_fbo)) = guard.as_mut() {
+        unsafe {
+            let prev_draw_fbo = NonZeroU32::new(gl.get_parameter_i32(glow::DRAW_FRAMEBUFFER_BINDING) as u32)
+                .map(glow::NativeFramebuffer);
+            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(*dst_fbo));
+            gl.framebuffer_texture_2d(
+                glow::DRAW_FRAMEBUFFER,
+                glow::COLOR_ATTACHMENT0,
+                glow::TEXTURE_2D,
+                Some(glow::NativeTexture(dst_nz)),
+                0,
+            );
+            let ok = gl.check_framebuffer_status(glow::DRAW_FRAMEBUFFER) == glow::FRAMEBUFFER_COMPLETE;
+            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, prev_draw_fbo);
+
+            if ok {
+                if !LOGGED_SCENE_SMAA.swap(true, Ordering::AcqRel) {
+                    info!("Scene-Only SMAA/FXAA (GLES 3.0) active on {}x{}", job.width, job.height);
+                }
+                pass.apply_to_fbo(Some(*dst_fbo), job.width, job.height, job.quality, job.temporal);
+            }
+
+            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(*dst_fbo));
+            gl.framebuffer_texture_2d(
+                glow::DRAW_FRAMEBUFFER,
+                glow::COLOR_ATTACHMENT0,
+                glow::TEXTURE_2D,
+                None,
+                0,
+            );
+            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, prev_draw_fbo);
+        }
+    }
+
+    IN_SMAA_PASS.store(false, Ordering::Release);
 }

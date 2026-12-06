@@ -47,6 +47,7 @@ static mut GLBINDTEXTURE_ADDR: usize = 0;
 type GlBindTextureFn = extern "C" fn(target: c_uint, texture: c_uint);
 extern "C" fn glBindTexture_hook(target: c_uint, texture: c_uint) {
     super::bloom::on_gl_bind_texture(target, texture);
+    super::smaa::on_gl_bind_texture(target, texture);
     let orig_fn: GlBindTextureFn = unsafe { std::mem::transmute(GLBINDTEXTURE_ADDR) };
     orig_fn(target, texture);
 }
@@ -56,6 +57,9 @@ static mut EGLSWAPBUFFERS_ADDR: usize = 0;
 type EGLSwapBuffersFn = extern "C" fn(display: EGLDisplay, surface: EGLSurface) -> EGLBoolean;
 extern "C" fn eglSwapBuffers(display: EGLDisplay, surface: EGLSurface) -> EGLBoolean {
     let orig_fn: EGLSwapBuffersFn = unsafe { std::mem::transmute(EGLSWAPBUFFERS_ADDR) };
+    if super::vulkan::has_vk_device() {
+        return orig_fn(display, surface);
+    }
     let current_context = eglGetCurrentContext();
     if unsafe { EGLGETCURRENTCONTEXT_ADDR } != 0 && current_context.is_null() {
         return orig_fn(display, surface);
@@ -85,13 +89,6 @@ extern "C" fn eglSwapBuffers(display: EGLDisplay, surface: EGLSurface) -> EGLBoo
     let mut height = 0;
     eglQuerySurface(display, surface, EGL_WIDTH, &mut width);
     eglQuerySurface(display, surface, EGL_HEIGHT, &mut height);
-
-    {
-        let cfg = Hachimi::instance().config.load();
-        if let Some(smaa) = unsafe { SMAA_PASS.as_mut() } {
-            smaa.apply(width, height, cfg.android.smaa, cfg.android.smaa_temporal);
-        }
-    }
 
     if gui.is_empty() {
         return orig_fn(display, surface);
@@ -149,7 +146,6 @@ extern "C" fn eglSwapBuffers(display: EGLDisplay, surface: EGLSurface) -> EGLBoo
 
 static LAST_EGL_CONTEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static mut PAINTER: Option<egui_glow::Painter> = None;
-static mut SMAA_PASS: Option<super::smaa::SmaaPass> = None;
 
 pub fn has_gl_context() -> bool {
     LAST_EGL_CONTEXT.load(std::sync::atomic::Ordering::Acquire) != 0
@@ -174,7 +170,6 @@ fn init_painter(context: *mut c_void) -> Result<&'static mut egui_glow::Painter,
     if last != ctx_usize {
         unsafe {
             PAINTER = None;
-            SMAA_PASS = None;
         }
         LAST_EGL_CONTEXT.store(ctx_usize, std::sync::atomic::Ordering::Release);
     }
@@ -184,10 +179,8 @@ fn init_painter(context: *mut c_void) -> Result<&'static mut egui_glow::Painter,
     }
 
     let gl = Arc::new(init_gl());
-    let smaa = super::smaa::SmaaPass::new(gl.clone());
     let painter = egui_glow::Painter::new(gl, "", None, false)?;
     unsafe {
-        SMAA_PASS = smaa;
         PAINTER = Some(painter);
         info!("Painter initialized for EGLContext {:#x}", ctx_usize);
         Ok(PAINTER.as_mut().unwrap())

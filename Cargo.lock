@@ -1925,6 +1925,7 @@ version = "0.30.2"
 dependencies = [
  "android_logger",
  "arc-swap",
+ "ash",
  "atomic_float",
  "blake3",
  "cc",

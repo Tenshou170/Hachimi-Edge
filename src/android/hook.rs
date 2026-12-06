@@ -32,9 +32,14 @@ extern "C" fn dlopen(filename: *const c_char, flags: c_int) -> *mut c_void {
     };
 
     let handle = orig_fn(filename, flags);
-    if !hachimi.hooking_finished.load(Ordering::Relaxed) && !filename.is_null() {
+    if !filename.is_null() {
         let filename_str = unsafe { CStr::from_ptr(filename).to_string_lossy() };
-        if hachimi.on_dlopen(&filename_str, handle as usize) {
+        if filename_str.ends_with("libunity.so") || filename_str.ends_with("libcri_ware_unity.so") {
+            crate::android::gui_impl::vulkan::patch_dlsym_got();
+        }
+        if !hachimi.hooking_finished.load(Ordering::Relaxed)
+            && hachimi.on_dlopen(&filename_str, handle as usize)
+        {
             let addr = DLOPEN_HOOKED_ADDR.load(Ordering::Relaxed);
             if addr != 0 {
                 hachimi.interceptor.unhook(addr);
@@ -53,9 +58,14 @@ extern "C" fn do_dlopen(filename: *const c_char, flags: c_int, extinfo: *const c
     };
 
     let handle = orig_fn(filename, flags, extinfo, caller_addr);
-    if !hachimi.hooking_finished.load(Ordering::Relaxed) && !filename.is_null() {
+    if !filename.is_null() {
         let filename_str = unsafe { CStr::from_ptr(filename).to_string_lossy() };
-        if hachimi.on_dlopen(&filename_str, handle as usize) {
+        if filename_str.ends_with("libunity.so") || filename_str.ends_with("libcri_ware_unity.so") {
+            crate::android::gui_impl::vulkan::patch_dlsym_got();
+        }
+        if !hachimi.hooking_finished.load(Ordering::Relaxed)
+            && hachimi.on_dlopen(&filename_str, handle as usize)
+        {
             let addr = DLOPEN_HOOKED_ADDR.load(Ordering::Relaxed);
             if addr != 0 {
                 hachimi.interceptor.unhook(addr);
@@ -109,7 +119,7 @@ extern "system" fn JNINativeInterface_RegisterNatives(
 }
 
 
-fn get_page_protection(addr: usize) -> Option<c_int> {
+pub(crate) fn get_page_protection(addr: usize) -> Option<c_int> {
     use std::io::BufRead;
     let file = std::fs::File::open("/proc/self/maps").ok()?;
     let reader = std::io::BufReader::new(file);
@@ -222,6 +232,8 @@ fn init_internal(env: *mut jni::sys::JNIEnv) -> Result<(), Error> {
             }
         }
     }
+
+    crate::android::gui_impl::vulkan::patch_dlsym_got();
 
     Ok(())
 }

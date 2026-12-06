@@ -73,6 +73,7 @@ procfs = { version = "0.18", default-features = false }
 jni = "0.21.1"
 egui_glow = "0.33.3"
 glow = "0.16"
+ash = { version = "0.38", default-features = false }
 dobby-rs = "0.1"
 
 [target.'cfg(all(target_os = "windows", target_env = "msvc"))'.dependencies]
