@@ -229,12 +229,36 @@ impl Hachimi {
         };
     }
 
+    fn migrate_legacy_free_camera(raw: &str, config: &mut Config) {
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(raw) else {
+            return;
+        };
+        let Some(obj) = value.as_object() else {
+            return;
+        };
+        if obj.contains_key("free_camera") {
+            return;
+        }
+        let Some(legacy_fc) = obj
+            .get("windows")
+            .and_then(serde_json::Value::as_object)
+            .and_then(|w| w.get("free_camera"))
+        else {
+            return;
+        };
+        if let Ok(parsed) = serde_json::from_value::<super::free_camera::FreeCameraConfig>(legacy_fc.clone()) {
+            info!("Migrated legacy windows.free_camera config to top-level free_camera");
+            config.free_camera = parsed;
+        }
+    }
+
     fn load_config(data_dir: &Path, _region: &Region) -> Result<Config, Error> {
         let config_path = data_dir.join("config.json");
         if fs::metadata(&config_path).is_ok() {
             let json = fs::read_to_string(&config_path)?;
             match serde_json::from_str::<Config>(&json) {
                 Ok(mut config) => {
+                    Self::migrate_legacy_free_camera(&json, &mut config);
                     Self::finalize_loaded_config(&mut config);
                     Ok(config)
                 }
@@ -2353,5 +2377,33 @@ mod tests {
         assert!(config.windows.enable_smtc);
         #[cfg(not(target_os = "windows"))]
         assert_eq!(config.config_schema_version, 2);
+    }
+
+    #[test]
+    fn load_config_migrates_legacy_windows_free_camera() {
+        let temp_dir = std::env::temp_dir().join(format!(
+            "hachimi_free_camera_migrate_test_{}",
+            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        fs::create_dir_all(&temp_dir).expect("create temp dir");
+        let config_path = temp_dir.join("config.json");
+        fs::write(
+            &config_path,
+            r#"{
+              "config_schema_version": 2,
+              "windows": {
+                "free_camera": {
+                  "enabled": true,
+                  "live_fov": 72.5
+                }
+              }
+            }"#,
+        )
+        .expect("write legacy config");
+
+        let config = Hachimi::load_config(&temp_dir, &Region::Unknown)
+            .expect("load config should migrate windows.free_camera");
+        assert!(config.free_camera.enabled);
+        assert!((config.free_camera.live_fov - 72.5).abs() < f32::EPSILON);
     }
 }
