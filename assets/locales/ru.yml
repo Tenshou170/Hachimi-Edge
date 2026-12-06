@@ -4,7 +4,7 @@ windows:
   menu_open_key: "Стрелка вправо"
 
 android:
-  menu_open_key: "Громкость вверх + вниз\n\uf72b или трижды нажмите слева сверху"
+  menu_open_key: "Громкость вверх + вниз\n\ue913 или трижды нажмите слева сверху"
 
 splash_sub: "\ue5d2 Нажмите %{open_key_str}, чтобы открыть меню."
 loading_label: "Загрузка..."

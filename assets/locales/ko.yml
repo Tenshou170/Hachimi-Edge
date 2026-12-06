@@ -4,7 +4,7 @@ windows:
   menu_open_key: "오른쪽 화살표"
 
 android:
-  menu_open_key: "볼륨 상 + 볼륨 하\n\uf72b 또는 왼쪽 상단 3번 탭"
+  menu_open_key: "볼륨 상 + 볼륨 하\n\ue913 또는 왼쪽 상단 3번 탭"
 
 splash_sub: "\ue5d2 %{open_key_str} 키를 눌러 메뉴를 엽니다."
 loading_label: "불러오는 중..."

@@ -4,7 +4,7 @@ windows:
   menu_open_key: "右方向キー"
 
 android:
-  menu_open_key: "音量上げ + 音量下げ\n\uf72b または左上を3回タップ"
+  menu_open_key: "音量上げ + 音量下げ\n\ue913 または左上を3回タップ"
 
 splash_sub: "\ue5d2 %{open_key_str}キーを押してメニューを開く。"
 loading_label: "読み込み中..."
