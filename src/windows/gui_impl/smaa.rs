@@ -1,8 +1,13 @@
 use std::ffi::{c_void, CStr};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Mutex,
+};
 
 use log::{error, info};
+use once_cell::sync::Lazy;
 use windows::{
-    core::{w, HRESULT, Interface, PCSTR},
+    core::{w, HRESULT, IUnknown, Interface, PCSTR},
     Win32::{
         Foundation::HMODULE,
         Graphics::{
@@ -18,22 +23,22 @@ use windows::{
                 D3D11_FILL_SOLID, D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT,
                 D3D11_FILTER_MIN_MAG_MIP_POINT, D3D11_MAPPED_SUBRESOURCE,
                 D3D11_MAP_WRITE_DISCARD, D3D11_RASTERIZER_DESC, D3D11_RENDER_TARGET_BLEND_DESC,
-                D3D11_SAMPLER_DESC, D3D11_SUBRESOURCE_DATA, D3D11_TEXTURE2D_DESC,
-                D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_USAGE_DEFAULT, D3D11_USAGE_DYNAMIC,
-                D3D11_USAGE_IMMUTABLE, D3D11_VIEWPORT,
+                D3D11_RENDER_TARGET_VIEW_DESC, D3D11_RTV_DIMENSION_TEXTURE2D,
+                D3D11_RTV_DIMENSION_TEXTURE2DMS, D3D11_SAMPLER_DESC, D3D11_SUBRESOURCE_DATA,
+                D3D11_TEXTURE2D_DESC, D3D11_TEXTURE_ADDRESS_CLAMP, D3D11_USAGE_DEFAULT,
+                D3D11_USAGE_DYNAMIC, D3D11_USAGE_IMMUTABLE, D3D11_VIEWPORT,
             },
-            Dxgi::{
-                Common::{
-                    DXGI_FORMAT, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8G8_UNORM,
-                    DXGI_FORMAT_R8_UNORM, DXGI_SAMPLE_DESC,
-                },
-                IDXGISwapChain,
+            Dxgi::Common::{
+                DXGI_FORMAT, DXGI_FORMAT_B8G8R8A8_TYPELESS, DXGI_FORMAT_B8G8R8A8_UNORM,
+                DXGI_FORMAT_R8G8B8A8_TYPELESS, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8G8_UNORM,
+                DXGI_FORMAT_R8_UNORM, DXGI_SAMPLE_DESC,
             },
         },
         System::LibraryLoader::{GetProcAddress, LoadLibraryW},
     },
 };
 
+use super::d3d11_backup::BackupState;
 use crate::windows::hachimi_impl::SmaaQuality;
 
 const AREA_TEX_BYTES: &[u8] = include_bytes!("../../../assets/smaa_area.bin");
@@ -578,10 +583,6 @@ impl SmaaPass {
         }
     }
 
-    pub fn reset_targets(&mut self) {
-        self.targets = None;
-    }
-
     fn ensure_targets<'a>(
         targets: &'a mut Option<RenderTargets>,
         device: &ID3D11Device,
@@ -650,12 +651,16 @@ impl SmaaPass {
         targets.as_mut()
     }
 
-    pub fn apply(
+    pub fn apply_to_texture(
         &mut self,
         device: &ID3D11Device,
         ctx: &ID3D11DeviceContext,
-        swap_chain: &IDXGISwapChain,
-        backbuffer_rtv: &ID3D11RenderTargetView,
+        target_tex: &ID3D11Texture2D,
+        target_rtv: &ID3D11RenderTargetView,
+        width: u32,
+        height: u32,
+        sample_count: u32,
+        view_format: DXGI_FORMAT,
         quality: SmaaQuality,
         temporal: bool,
     ) {
@@ -707,20 +712,23 @@ impl SmaaPass {
             }
         }
 
-        let Ok(backbuffer) = (unsafe { swap_chain.GetBuffer::<ID3D11Texture2D>(0) }) else {
-            return;
-        };
-        let mut bb_desc = D3D11_TEXTURE2D_DESC::default();
-        unsafe { backbuffer.GetDesc(&mut bb_desc) };
-        if bb_desc.Width == 0 || bb_desc.Height == 0 || bb_desc.SampleDesc.Count > 1 {
+        if width == 0 || height == 0 {
             return;
         }
 
-        let Some(t) = Self::ensure_targets(&mut self.targets, device, bb_desc.Width, bb_desc.Height, bb_desc.Format) else {
+        let Some(t) = Self::ensure_targets(&mut self.targets, device, width, height, view_format) else {
             return;
         };
 
         unsafe {
+            let copy_target_to = |dst: &ID3D11Texture2D| {
+                if sample_count > 1 {
+                    ctx.ResolveSubresource(dst, 0, target_tex, 0, view_format);
+                } else {
+                    ctx.CopyResource(dst, target_tex);
+                }
+            };
+
             // Backup slots 1..=2 SRVs and slot 1 sampler (BackupState only saves slot 0)
             let mut prev_srvs: [Option<ID3D11ShaderResourceView>; 2] = [None, None];
             let mut prev_smp1: [Option<ID3D11SamplerState>; 1] = [None];
@@ -731,10 +739,10 @@ impl SmaaPass {
             if ctx.Map(&self.cbuffer, 0, D3D11_MAP_WRITE_DISCARD, 0, Some(&mut mapped)).is_ok() {
                 let constants = SmaaConstants {
                     rt_metrics: [
-                        1.0 / bb_desc.Width as f32,
-                        1.0 / bb_desc.Height as f32,
-                        bb_desc.Width as f32,
-                        bb_desc.Height as f32,
+                        1.0 / width as f32,
+                        1.0 / height as f32,
+                        width as f32,
+                        height as f32,
                     ],
                 };
                 std::ptr::write(mapped.pData as *mut SmaaConstants, constants);
@@ -744,8 +752,8 @@ impl SmaaPass {
             let vp = [D3D11_VIEWPORT {
                 TopLeftX: 0.0,
                 TopLeftY: 0.0,
-                Width: bb_desc.Width as f32,
-                Height: bb_desc.Height as f32,
+                Width: width as f32,
+                Height: height as f32,
                 MinDepth: 0.0,
                 MaxDepth: 1.0,
             }];
@@ -761,15 +769,15 @@ impl SmaaPass {
 
             if quality == SmaaQuality::Fxaa {
                 if let (Some(f_vs), Some(f_ps)) = (&self.fxaa_vs, &self.fxaa_ps) {
-                    ctx.CopyResource(&t.color_copy, &backbuffer);
-                    ctx.OMSetRenderTargets(Some(&[Some(backbuffer_rtv.clone())]), None);
+                    copy_target_to(&t.color_copy);
+                    ctx.OMSetRenderTargets(Some(&[Some(target_rtv.clone())]), None);
                     ctx.VSSetShader(f_vs, None);
                     ctx.PSSetShader(f_ps, None);
                     ctx.PSSetShaderResources(0, Some(&[Some(t.color_srv.clone()), None, None]));
                     ctx.Draw(3, 0);
                 }
             } else if let Some(sh) = self.shaders.as_ref() {
-                ctx.CopyResource(&t.color_copy, &backbuffer);
+                copy_target_to(&t.color_copy);
 
                 // Pass 1: Color Edge Detection
                 ctx.ClearRenderTargetView(&t.edges_rtv, &[0.0, 0.0, 0.0, 0.0]);
@@ -791,8 +799,8 @@ impl SmaaPass {
                 ]));
                 ctx.Draw(3, 0);
 
-                // Pass 3: Neighborhood Blending -> Backbuffer
-                ctx.OMSetRenderTargets(Some(&[Some(backbuffer_rtv.clone())]), None);
+                // Pass 3: Neighborhood Blending -> scene RT
+                ctx.OMSetRenderTargets(Some(&[Some(target_rtv.clone())]), None);
                 ctx.VSSetShader(&sh.blend_vs, None);
                 ctx.PSSetShader(&sh.blend_ps, None);
                 ctx.PSSetShaderResources(0, Some(&[
@@ -806,11 +814,11 @@ impl SmaaPass {
             if temporal {
                 if let (Some(t_vs), Some(t_ps)) = (&self.temporal_vs, &self.temporal_ps) {
                     if !t.has_history {
-                        ctx.CopyResource(&t.history_tex, &backbuffer);
+                        copy_target_to(&t.history_tex);
                         t.has_history = true;
                     } else {
-                        ctx.CopyResource(&t.color_copy, &backbuffer);
-                        ctx.OMSetRenderTargets(Some(&[Some(backbuffer_rtv.clone())]), None);
+                        copy_target_to(&t.color_copy);
+                        ctx.OMSetRenderTargets(Some(&[Some(target_rtv.clone())]), None);
                         ctx.VSSetShader(t_vs, None);
                         ctx.PSSetShader(t_ps, None);
                         ctx.PSSetShaderResources(0, Some(&[
@@ -819,7 +827,7 @@ impl SmaaPass {
                             None,
                         ]));
                         ctx.Draw(3, 0);
-                        ctx.CopyResource(&t.history_tex, &backbuffer);
+                        copy_target_to(&t.history_tex);
                     }
                 }
             } else {
@@ -831,4 +839,120 @@ impl SmaaPass {
             ctx.PSSetSamplers(1, Some(&prev_smp1));
         }
     }
+}
+
+fn normalize_smaa_view_format(fmt: DXGI_FORMAT) -> DXGI_FORMAT {
+    if fmt == DXGI_FORMAT_R8G8B8A8_TYPELESS {
+        DXGI_FORMAT_R8G8B8A8_UNORM
+    } else if fmt == DXGI_FORMAT_B8G8R8A8_TYPELESS {
+        DXGI_FORMAT_B8G8R8A8_UNORM
+    } else {
+        fmt
+    }
+}
+
+fn resolve_texture2d(native_ptr: *mut c_void) -> Option<ID3D11Texture2D> {
+    if native_ptr.is_null() {
+        return None;
+    }
+    unsafe {
+        let unk = IUnknown::from_raw_borrowed(&native_ptr)?;
+        if let Ok(tex) = unk.cast::<ID3D11Texture2D>() {
+            return Some(tex);
+        }
+        if let Ok(srv) = unk.cast::<ID3D11ShaderResourceView>() {
+            if let Ok(res) = srv.GetResource() {
+                if let Ok(tex) = res.cast::<ID3D11Texture2D>() {
+                    return Some(tex);
+                }
+            }
+        }
+    }
+    None
+}
+
+static SCENE_SMAA_PASS: Lazy<Mutex<Option<SmaaPass>>> = Lazy::new(|| Mutex::new(None));
+static LOGGED_SCENE_SMAA: AtomicBool = AtomicBool::new(false);
+
+pub fn on_scene_smaa(native_ptr: *mut c_void, quality: SmaaQuality, temporal: bool) {
+    if quality == SmaaQuality::Off {
+        if let Ok(mut guard) = SCENE_SMAA_PASS.lock() {
+            if let Some(smaa) = guard.as_mut() {
+                if let Some(t) = &mut smaa.targets {
+                    t.has_history = false;
+                }
+            }
+        }
+        return;
+    }
+
+    let Some(tex) = resolve_texture2d(native_ptr) else {
+        return;
+    };
+    let mut desc = D3D11_TEXTURE2D_DESC::default();
+    unsafe { tex.GetDesc(&mut desc) };
+    if desc.Width == 0
+        || desc.Height == 0
+        || (desc.BindFlags & D3D11_BIND_RENDER_TARGET.0 as u32) == 0
+    {
+        return;
+    }
+
+    let Ok(device) = (unsafe { tex.GetDevice() }) else {
+        return;
+    };
+    let Ok(ctx) = (unsafe { device.GetImmediateContext() }) else {
+        return;
+    };
+
+    let view_format = normalize_smaa_view_format(desc.Format);
+    let rtv_desc = D3D11_RENDER_TARGET_VIEW_DESC {
+        Format: view_format,
+        ViewDimension: if desc.SampleDesc.Count > 1 {
+            D3D11_RTV_DIMENSION_TEXTURE2DMS
+        } else {
+            D3D11_RTV_DIMENSION_TEXTURE2D
+        },
+        ..Default::default()
+    };
+    let mut rtv = None;
+    if unsafe { device.CreateRenderTargetView(&tex, Some(&rtv_desc), Some(&mut rtv)) }.is_err() {
+        return;
+    }
+    let Some(rtv) = rtv else {
+        return;
+    };
+
+    let Ok(mut guard) = SCENE_SMAA_PASS.lock() else {
+        return;
+    };
+    if guard.is_none() {
+        *guard = SmaaPass::new(&device);
+    }
+    let Some(smaa) = guard.as_mut() else {
+        return;
+    };
+
+    if !LOGGED_SCENE_SMAA.swap(true, Ordering::AcqRel) {
+        info!(
+            "Scene-Only SMAA/FXAA (D3D11) active on {}x{} samples={}",
+            desc.Width, desc.Height, desc.SampleDesc.Count
+        );
+    }
+
+    let mut backup = BackupState::default();
+    unsafe { backup.save(&ctx) };
+    smaa.apply_to_texture(
+        &device,
+        &ctx,
+        &tex,
+        &rtv,
+        desc.Width,
+        desc.Height,
+        desc.SampleDesc.Count,
+        view_format,
+        quality,
+        temporal,
+    );
+    unsafe { backup.restore(&ctx) };
 }

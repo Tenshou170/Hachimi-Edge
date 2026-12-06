@@ -43,7 +43,7 @@ use windows::{
 use super::d3d11_backup::BackupState;
 use crate::core::Hachimi;
 
-const MIP_COUNT: usize = 4;
+const MIP_COUNT: usize = 5;
 
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -88,10 +88,10 @@ float3 KarisAvg(float3 a, float3 b, float3 c, float3 d) {
 }
 
 float3 SoftThreshold(float3 c, float thresh) {
-    float knee = 0.08;
+    float knee = 0.16;
     float3 soft = clamp(c - thresh + knee, 0.0, 2.0 * knee);
     soft = (soft * soft) / (4.0 * knee + 1e-4);
-    return saturate(max(soft, max(c - thresh, 0.0)) * (intensity * 0.55));
+    return saturate(max(soft, max(c - thresh, 0.0)) * (intensity * 0.40));
 }
 
 float3 Downsample13(float2 uv, bool karis) {
@@ -170,23 +170,11 @@ float4 UpsamplePS(VSOut input) : SV_TARGET {
     s += srcTex.SampleLevel(LinearSampler, uv + float2(-1,  1) * ts, 0).rgb * 1.0;
     s += srcTex.SampleLevel(LinearSampler, uv + float2( 0,  1) * ts, 0).rgb * 2.0;
     s += srcTex.SampleLevel(LinearSampler, uv + float2( 1,  1) * ts, 0).rgb * 1.0;
-    return float4(s * (0.55 / 16.0), 1.0);
+    return float4(s * (0.70 / 16.0), 1.0);
 }
 
 float4 CompositePS(VSOut input) : SV_TARGET {
-    float2 ts = texelSize;
-    float2 uv = input.uv;
-    float3 s = float3(0, 0, 0);
-    s += srcTex.SampleLevel(LinearSampler, uv + float2(-1, -1) * ts, 0).rgb * 1.0;
-    s += srcTex.SampleLevel(LinearSampler, uv + float2( 0, -1) * ts, 0).rgb * 2.0;
-    s += srcTex.SampleLevel(LinearSampler, uv + float2( 1, -1) * ts, 0).rgb * 1.0;
-    s += srcTex.SampleLevel(LinearSampler, uv + float2(-1,  0) * ts, 0).rgb * 2.0;
-    s += srcTex.SampleLevel(LinearSampler, uv, 0).rgb * 4.0;
-    s += srcTex.SampleLevel(LinearSampler, uv + float2( 1,  0) * ts, 0).rgb * 2.0;
-    s += srcTex.SampleLevel(LinearSampler, uv + float2(-1,  1) * ts, 0).rgb * 1.0;
-    s += srcTex.SampleLevel(LinearSampler, uv + float2( 0,  1) * ts, 0).rgb * 2.0;
-    s += srcTex.SampleLevel(LinearSampler, uv + float2( 1,  1) * ts, 0).rgb * 1.0;
-    float3 bloom = saturate((s / 16.0) * 0.52);
+    float3 bloom = saturate(Downsample13(input.uv, false) * 0.52);
     return float4(bloom, 0.0);
 }
 "#;
@@ -483,7 +471,7 @@ impl BloomPass {
             return;
         }
         let t = self.targets.as_ref().unwrap();
-        let radius = (blur_size * 0.65).clamp(0.65, 3.0);
+        let radius = (0.9 + blur_size * 0.14).clamp(1.0, 1.35);
 
         unsafe {
             if src_samples > 1 {
@@ -542,9 +530,11 @@ impl BloomPass {
                 ctx.Draw(3, 0);
             }
 
-            // Write pure mip[0] bloom -> dst_rtv (Cygames's official pass composites it)
+            // Write low-pass filtered mip[0] bloom -> dst_rtv (Cygames's official pass composites it)
             set_vp(dst_w, dst_h);
-            self.write_cb(ctx, t.mips[0].width, t.mips[0].height, threshold, radius);
+            let comp_w = (t.mips[0].width as f32 / 1.25).min(dst_w as f32 / 0.75).max(1.0) as u32;
+            let comp_h = (t.mips[0].height as f32 / 1.25).min(dst_h as f32 / 0.75).max(1.0) as u32;
+            self.write_cb(ctx, comp_w, comp_h, threshold, radius);
             ctx.OMSetBlendState(&self.opaque_blend, None, 0xFFFF_FFFF);
             ctx.OMSetRenderTargets(Some(&[Some(dst_rtv.clone())]), None);
             ctx.PSSetShader(&self.composite_ps, None);

@@ -11,7 +11,7 @@ use once_cell::sync::Lazy;
 
 use crate::core::Hachimi;
 
-const MIP_COUNT: usize = 4;
+const MIP_COUNT: usize = 5;
 
 const FULLSCREEN_VS: &str = r#"#version 300 es
 precision highp float;
@@ -45,10 +45,10 @@ vec3 KarisAvg(vec3 a, vec3 b, vec3 c, vec3 d) {
 
 vec3 SoftThreshold(vec3 c, float thresh) {
     c = pow(max(c, vec3(0.0)), vec3(2.2));
-    float knee = 0.08;
+    float knee = 0.16;
     vec3 soft = clamp(c - thresh + knee, 0.0, 2.0 * knee);
     soft = (soft * soft) / (4.0 * knee + 1e-4);
-    return clamp(max(soft, max(c - thresh, 0.0)) * (u_intensity * 0.55), 0.0, 1.0);
+    return clamp(max(soft, max(c - thresh, 0.0)) * (u_intensity * 0.40), 0.0, 1.0);
 }
 
 void main() {
@@ -131,7 +131,7 @@ void main() {
     s += texture(u_srcTex, uv + vec2(-1.0,  1.0) * ts).rgb * 1.0;
     s += texture(u_srcTex, uv + vec2( 0.0,  1.0) * ts).rgb * 2.0;
     s += texture(u_srcTex, uv + vec2( 1.0,  1.0) * ts).rgb * 1.0;
-    fragColor = vec4(s * (0.55 / 16.0), 1.0);
+    fragColor = vec4(s * (0.70 / 16.0), 1.0);
 }
 "#;
 
@@ -145,17 +145,26 @@ out vec4 fragColor;
 void main() {
     vec2 ts = u_texelSize;
     vec2 uv = v_uv;
-    vec3 s = vec3(0.0);
-    s += texture(u_srcTex, uv + vec2(-1.0, -1.0) * ts).rgb * 1.0;
-    s += texture(u_srcTex, uv + vec2( 0.0, -1.0) * ts).rgb * 2.0;
-    s += texture(u_srcTex, uv + vec2( 1.0, -1.0) * ts).rgb * 1.0;
-    s += texture(u_srcTex, uv + vec2(-1.0,  0.0) * ts).rgb * 2.0;
-    s += texture(u_srcTex, uv).rgb * 4.0;
-    s += texture(u_srcTex, uv + vec2( 1.0,  0.0) * ts).rgb * 2.0;
-    s += texture(u_srcTex, uv + vec2(-1.0,  1.0) * ts).rgb * 1.0;
-    s += texture(u_srcTex, uv + vec2( 0.0,  1.0) * ts).rgb * 2.0;
-    s += texture(u_srcTex, uv + vec2( 1.0,  1.0) * ts).rgb * 1.0;
-    vec3 bloom = pow(clamp((s / 16.0) * 0.52, 0.0, 1.0), vec3(1.0 / 2.2));
+    vec3 a = texture(u_srcTex, uv + vec2(-2.0, -2.0) * ts).rgb;
+    vec3 b = texture(u_srcTex, uv + vec2( 0.0, -2.0) * ts).rgb;
+    vec3 c = texture(u_srcTex, uv + vec2( 2.0, -2.0) * ts).rgb;
+    vec3 d = texture(u_srcTex, uv + vec2(-1.0, -1.0) * ts).rgb;
+    vec3 e = texture(u_srcTex, uv + vec2( 1.0, -1.0) * ts).rgb;
+    vec3 f = texture(u_srcTex, uv + vec2(-2.0,  0.0) * ts).rgb;
+    vec3 g = texture(u_srcTex, uv).rgb;
+    vec3 h = texture(u_srcTex, uv + vec2( 2.0,  0.0) * ts).rgb;
+    vec3 i = texture(u_srcTex, uv + vec2(-1.0,  1.0) * ts).rgb;
+    vec3 j = texture(u_srcTex, uv + vec2( 1.0,  1.0) * ts).rgb;
+    vec3 k = texture(u_srcTex, uv + vec2(-2.0,  2.0) * ts).rgb;
+    vec3 l = texture(u_srcTex, uv + vec2( 0.0,  2.0) * ts).rgb;
+    vec3 m = texture(u_srcTex, uv + vec2( 2.0,  2.0) * ts).rgb;
+
+    vec3 o = (e + d + i + j) * 0.125;
+    o += (a + b + f + g) * 0.03125;
+    o += (b + c + g + h) * 0.03125;
+    o += (f + g + k + l) * 0.03125;
+    o += (g + h + l + m) * 0.03125;
+    vec3 bloom = pow(clamp(o * 0.52, 0.0, 1.0), vec3(1.0 / 2.2));
     fragColor = vec4(bloom, 0.0);
 }
 "#;
@@ -405,7 +414,7 @@ impl GlBloomPass {
             return;
         }
         let gl = &self.gl;
-        let radius = (blur_size * 0.65).clamp(0.65, 3.0);
+        let radius = (0.9 + blur_size * 0.14).clamp(1.0, 1.35);
 
         unsafe {
             gl.disable(glow::SCISSOR_TEST);
@@ -479,10 +488,14 @@ impl GlBloomPass {
                 gl.invalidate_framebuffer(glow::FRAMEBUFFER, &[glow::COLOR_ATTACHMENT0]);
                 gl.viewport(0, 0, dst_w as i32, dst_h as i32);
                 gl.use_program(Some(self.composite_prog));
+                let comp_tx = (1.25 / self.mips[0].width.max(1) as f32)
+                    .max(0.75 / dst_w.max(1) as f32);
+                let comp_ty = (1.25 / self.mips[0].height.max(1) as f32)
+                    .max(0.75 / dst_h.max(1) as f32);
                 gl.uniform_2_f32(
                     self.u_composite_texel.as_ref(),
-                    1.0 / self.mips[0].width.max(1) as f32,
-                    1.0 / self.mips[0].height.max(1) as f32,
+                    comp_tx,
+                    comp_ty,
                 );
                 gl.bind_texture(glow::TEXTURE_2D, Some(self.mips[0].tex));
                 gl.draw_arrays(glow::TRIANGLES, 0, 3);

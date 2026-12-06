@@ -97,11 +97,6 @@ extern "C" fn IDXGISwapChain_Present(this: *mut c_void, sync_interval: c_uint, f
             return res;
         }
     };
-    let (smaa_quality, smaa_temporal) = {
-        let cfg = hachimi.config.load();
-        (cfg.windows.smaa, cfg.windows.smaa_temporal)
-    };
-
     // Skip if minimized
     if unsafe { IsIconic(hwnd).into() } {
         return orig_fn(this, sync_interval, flags);
@@ -110,10 +105,6 @@ extern "C" fn IDXGISwapChain_Present(this: *mut c_void, sync_interval: c_uint, f
     let mut painter = painter_mutex.lock().unwrap_or_else(|e| e.into_inner());
     if this != painter.swap_chain().as_raw() {
         return orig_fn(this, sync_interval, flags);
-    }
-
-    if let Err(e) = painter.apply_smaa(smaa_quality, smaa_temporal) {
-        error!("Failed to apply SMAA: {}", e);
     }
 
     // Skip GUI rendering if the GUI is empty
