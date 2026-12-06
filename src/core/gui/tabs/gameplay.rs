@@ -45,27 +45,24 @@ pub fn render(editor: &ConfigEditor, config: &mut crate::core::hachimi::Config, 
         });
     }
 
-    #[cfg(target_os = "windows")]
-    {
-        if ConfigEditor::list_tile_action_button(ui, t!("config_editor.free_camera"), t!("open")) {
-            thread::spawn(|| {
-                let Some(gui_mutex) = Gui::instance() else { return };
-                let mut gui = gui_mutex.lock().unwrap_or_else(|e| e.into_inner());
-                gui.show_window(Box::new(crate::core::gui::windows::FreeCameraWindow::new()));
-            });
-        }
-        if ConfigEditor::list_tile_action_button(ui, t!("free_camera.cheatsheet_title"), t!("open")) {
-            thread::spawn(|| {
-                let Some(gui_mutex) = Gui::instance() else { return };
-                let mut gui = gui_mutex.lock().unwrap_or_else(|e| e.into_inner());
-                gui.show_window(Box::new(crate::core::gui::dialogs::SimpleMarkdownDialog::new_with_height(
-                    &t!("free_camera.cheatsheet_title"),
-                    &t!("free_camera.cheatsheet_contents"),
-                    400.0,
-                    500.0,
-                )));
-            });
-        }
+    if ConfigEditor::list_tile_action_button(ui, t!("config_editor.free_camera"), t!("open")) {
+        thread::spawn(|| {
+            let Some(gui_mutex) = Gui::instance() else { return };
+            let mut gui = gui_mutex.lock().unwrap_or_else(|e| e.into_inner());
+            gui.show_window(Box::new(crate::core::gui::windows::FreeCameraWindow::new()));
+        });
+    }
+    if ConfigEditor::list_tile_action_button(ui, t!("free_camera.cheatsheet_title"), t!("open")) {
+        thread::spawn(|| {
+            let Some(gui_mutex) = Gui::instance() else { return };
+            let mut gui = gui_mutex.lock().unwrap_or_else(|e| e.into_inner());
+            gui.show_window(Box::new(crate::core::gui::dialogs::SimpleMarkdownDialog::new_with_height(
+                &t!("free_camera.cheatsheet_title"),
+                &t!("free_camera.cheatsheet_contents"),
+                400.0,
+                500.0,
+            )));
+        });
     }
 
     {

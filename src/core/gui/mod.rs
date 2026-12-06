@@ -155,6 +155,10 @@ pub static EGUI_TYPING: AtomicBool = AtomicBool::new(false);
 pub static IS_LIVE_SCENE: AtomicBool = AtomicBool::new(false);
 pub static IS_LIVE_SLIDER_ACTIVE: AtomicBool = AtomicBool::new(false);
 static LIVE_SLIDER_SCENE_HANDLE: atomic::AtomicI32 = atomic::AtomicI32::new(-1);
+#[cfg(target_os = "android")]
+static FREE_CAMERA_TOUCH_CONTROLS_OPEN: AtomicBool = AtomicBool::new(false);
+#[cfg(target_os = "android")]
+static FREE_CAMERA_TOUCH_RIGHT_TOP: AtomicU32 = AtomicU32::new(0);
 
 pub static RACE_SLIDER_DRAGGING: AtomicBool = AtomicBool::new(false);
 static RACE_SLIDER_PENDING: AtomicBool = AtomicBool::new(false);
@@ -1503,8 +1507,9 @@ impl Gui {
             }
         }
 
-        #[cfg(target_os = "windows")]
         self.run_free_camera_overlay(&ctx);
+        #[cfg(target_os = "android")]
+        self.run_freecam_touch_controls(&ctx);
         // actively_using_pointer: egui is actively processing a drag/click/keyboard event.
         let actively_using_pointer = self.context.wants_pointer_input()
             || self.context.wants_keyboard_input();
@@ -1540,10 +1545,7 @@ impl Gui {
         let race_slider_input = Self::race_slider_showing();
         let race_playback_button_input = Self::race_playback_button_showing();
         let race_director_input = race_director_hud::showing();
-        #[cfg(target_os = "windows")]
         let free_camera_input_capture = crate::core::free_camera::wants_input_capture();
-        #[cfg(not(target_os = "windows"))]
-        let free_camera_input_capture = false;
 
         GUI_INPUT_ACTIVE.store(
             self.menu_visible || !self.windows.is_empty(),
@@ -1581,7 +1583,6 @@ impl Gui {
         self.context.end_pass()
     }
 
-    #[cfg(target_os = "windows")]
     fn run_free_camera_overlay(&mut self, ctx: &egui::Context) {
         let Some((content, alpha)) = crate::core::free_camera::overlay_message() else {
             return;
@@ -1604,6 +1605,452 @@ impl Gui {
                         ui.label(content);
                     });
             });
+    }
+
+    #[cfg(target_os = "android")]
+    fn icon_touch_button(
+        ui: &mut egui::Ui,
+        icon: &str,
+        size: egui::Vec2,
+        icon_size: f32,
+        held: bool,
+    ) -> egui::Response {
+        let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
+        if ui.is_rect_visible(rect) {
+            let visuals = ui.style().interact(&response);
+            let fill = if held {
+                ui.visuals().widgets.active.bg_fill.gamma_multiply(0.80)
+            } else {
+                visuals.bg_fill.gamma_multiply(0.65)
+            };
+            let stroke = if held {
+                egui::Stroke::new(
+                    visuals.bg_stroke.width.max(1.0),
+                    visuals.bg_stroke.color.gamma_multiply(0.85),
+                )
+            } else {
+                egui::Stroke::new(
+                    visuals.bg_stroke.width.max(1.0),
+                    visuals.fg_stroke.color.gamma_multiply(0.45),
+                )
+            };
+            ui.painter().rect(
+                rect,
+                visuals.corner_radius,
+                fill,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+            ui.painter().text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                icon,
+                egui::FontId::proportional(icon_size),
+                visuals.text_color().gamma_multiply(0.92),
+            );
+        }
+        response
+    }
+
+    #[cfg(target_os = "android")]
+    fn run_freecam_touch_controls(&self, ctx: &egui::Context) {
+        use crate::core::free_camera::{self, FreeCameraMode};
+        use crate::il2cpp::hook::umamusume::{RaceManager, SceneManager as UmaSceneManager};
+
+        if !free_camera::is_android_touch_controls_enabled()
+            || self.menu_visible
+            || !self.windows.is_empty()
+        {
+            FREE_CAMERA_TOUCH_RIGHT_TOP.store(0, atomic::Ordering::Release);
+            free_camera::set_touch_control_rects(free_camera::TouchControlRects::default());
+            free_camera::set_touch_hold_state(free_camera::TouchHoldState::default());
+            return;
+        }
+
+        let scene = free_camera::scene();
+        let live_scene = IS_LIVE_SCENE.load(atomic::Ordering::Acquire);
+        if live_scene {
+            let sm = UmaSceneManager::instance();
+            if !sm.is_null() {
+                let photo_check = UmaSceneManager::get_PhotoCheckObject(sm);
+                let photo_library = UmaSceneManager::get_PhotoLibraryObject(sm);
+                if !photo_check.is_null() || !photo_library.is_null() {
+                    FREE_CAMERA_TOUCH_RIGHT_TOP.store(0, atomic::Ordering::Release);
+                    free_camera::set_touch_control_rects(free_camera::TouchControlRects::default());
+                    free_camera::set_touch_hold_state(free_camera::TouchHoldState::default());
+                    return;
+                }
+            }
+        } else if scene == free_camera::CameraScene::Race {
+            let race_manager = RaceManager::instance();
+            if race_manager.is_null()
+                || RaceManager::get__horseManager(race_manager).is_null()
+            {
+                FREE_CAMERA_TOUCH_RIGHT_TOP.store(0, atomic::Ordering::Release);
+                free_camera::set_touch_control_rects(free_camera::TouchControlRects::default());
+                free_camera::set_touch_hold_state(free_camera::TouchHoldState::default());
+                return;
+            }
+        }
+
+        let scale = get_scale(ctx);
+        let touch_scale = scale.clamp(0.85, 1.35);
+        let screen = ctx.viewport_rect();
+        let short_side = screen.width().min(screen.height());
+        let is_landscape = screen.width() > screen.height();
+        let top_margin = 10.0 * touch_scale;
+        let side_margin = if is_landscape {
+            (screen.width() * 0.065).clamp(24.0 * touch_scale, 64.0 * touch_scale)
+        } else {
+            (screen.width() * 0.045).clamp(14.0 * touch_scale, 28.0 * touch_scale)
+        };
+
+        let mut controls_open = FREE_CAMERA_TOUCH_CONTROLS_OPEN.load(atomic::Ordering::Acquire);
+
+        egui::Area::new(egui::Id::new("free_camera_touch_toggle_btn"))
+            .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, top_margin))
+            .show(ctx, |ui| {
+                let mut btn = egui::Button::new(
+                    egui::RichText::new(t!("free_camera.touch_controls_toggle")).size(15.0 * touch_scale)
+                )
+                .min_size(egui::vec2(0.0, 32.0 * touch_scale))
+                .selected(controls_open);
+                if !controls_open {
+                    btn = btn.fill(ui.visuals().widgets.inactive.bg_fill.gamma_multiply(0.65));
+                }
+                if ui.add(btn).clicked() {
+                    controls_open = !controls_open;
+                    FREE_CAMERA_TOUCH_CONTROLS_OPEN.store(controls_open, atomic::Ordering::Release);
+                }
+            });
+
+        if !controls_open {
+            FREE_CAMERA_TOUCH_RIGHT_TOP.store(0, atomic::Ordering::Release);
+            free_camera::set_touch_control_rects(free_camera::TouchControlRects::default());
+            free_camera::set_touch_hold_state(free_camera::TouchHoldState::default());
+            return;
+        }
+
+        let config = Hachimi::instance().config.load();
+        let slider_visible = IS_LIVE_SLIDER_ACTIVE.load(atomic::Ordering::Acquire)
+            || Self::race_slider_showing()
+            || (live_scene && config.live_slider_always_show);
+
+        let base_bottom = if is_landscape {
+            (screen.height() * 0.11).clamp(36.0 * touch_scale, 56.0 * touch_scale)
+        } else {
+            (screen.height() * 0.11).clamp(44.0 * touch_scale, 96.0 * touch_scale)
+        };
+        let slider_clearance = if is_landscape { 104.0 * scale } else { 108.0 * scale };
+        let bottom_margin = if slider_visible {
+            base_bottom.max(slider_clearance)
+        } else {
+            base_bottom
+        };
+
+        let dpad_side = (46.0 * touch_scale).min(short_side * 0.135);
+        let dpad_btn_size = egui::vec2(dpad_side, dpad_side);
+        let dpad_icon_size = dpad_side * 0.44;
+        let action_btn_size = egui::vec2(
+            (42.0 * touch_scale).min(short_side * 0.125),
+            (38.0 * touch_scale).min(short_side * 0.115),
+        );
+        let action_icon_size = action_btn_size.y * 0.48;
+        let gap = (5.0 * touch_scale).max(4.0);
+        let top_safe_y = screen.top() + top_margin + 44.0 * touch_scale;
+
+        let dpad_w = dpad_btn_size.x * 3.0 + gap * 2.0;
+        let dpad_h = dpad_btn_size.y * 3.0 + gap * 2.0;
+        let dpad_top = (screen.bottom() - bottom_margin - dpad_h).max(top_safe_y);
+        let dpad_center_y = dpad_top + dpad_h * 0.5;
+        let dpad_left = screen.left() + side_margin;
+
+        let hold = free_camera::touch_hold_state();
+        let to_rect = |r: egui::Rect| {
+            free_camera::TouchRect::new(r.min.x, r.min.y, r.max.x, r.max.y)
+        };
+        let mut rects = free_camera::TouchControlRects {
+            visible: true,
+            dpad_bounds: Some(free_camera::TouchRect::new(
+                dpad_left,
+                dpad_top,
+                dpad_left + dpad_w,
+                dpad_top + dpad_h,
+            )),
+            ..Default::default()
+        };
+
+        egui::Area::new(egui::Id::new("free_camera_touch_dpad"))
+            .fixed_pos(egui::pos2(dpad_left, dpad_top))
+            .show(ctx, |ui| {
+                ui.spacing_mut().item_spacing = egui::vec2(gap, gap);
+                ui.vertical(|ui| {
+                    ui.horizontal(|ui| {
+                        ui.allocate_space(dpad_btn_size);
+                        let res = Self::icon_touch_button(
+                            ui,
+                            "\u{f077}",
+                            dpad_btn_size,
+                            dpad_icon_size,
+                            hold.forward,
+                        );
+                        rects.forward = Some(to_rect(res.rect));
+                        ui.allocate_space(dpad_btn_size);
+                    });
+                    ui.horizontal(|ui| {
+                        let res_left = Self::icon_touch_button(
+                            ui,
+                            "\u{f053}",
+                            dpad_btn_size,
+                            dpad_icon_size,
+                            hold.left,
+                        );
+                        rects.left = Some(to_rect(res_left.rect));
+                        ui.allocate_space(dpad_btn_size);
+                        let res_right = Self::icon_touch_button(
+                            ui,
+                            "\u{f054}",
+                            dpad_btn_size,
+                            dpad_icon_size,
+                            hold.right,
+                        );
+                        rects.right = Some(to_rect(res_right.rect));
+                    });
+                    ui.horizontal(|ui| {
+                        ui.allocate_space(dpad_btn_size);
+                        let res = Self::icon_touch_button(
+                            ui,
+                            "\u{f078}",
+                            dpad_btn_size,
+                            dpad_icon_size,
+                            hold.back,
+                        );
+                        rects.back = Some(to_rect(res.rect));
+                        ui.allocate_space(dpad_btn_size);
+                    });
+                });
+            });
+
+        let up_down_w = dpad_btn_size.x * 2.0 + gap;
+        let up_down_top = (dpad_center_y - dpad_btn_size.y * 0.5).max(top_safe_y);
+        let up_down_pos = egui::pos2(screen.right() - side_margin - up_down_w, up_down_top);
+        egui::Area::new(egui::Id::new("free_camera_touch_vertical"))
+            .fixed_pos(up_down_pos)
+            .show(ctx, |ui| {
+                ui.spacing_mut().item_spacing = egui::vec2(gap, gap);
+                ui.horizontal(|ui| {
+                    let res_up = Self::icon_touch_button(
+                        ui,
+                        "\u{f148}",
+                        dpad_btn_size,
+                        dpad_icon_size,
+                        hold.up,
+                    );
+                    rects.up = Some(to_rect(res_up.rect));
+                    let res_down = Self::icon_touch_button(
+                        ui,
+                        "\u{f149}",
+                        dpad_btn_size,
+                        dpad_icon_size,
+                        hold.down,
+                    );
+                    rects.down = Some(to_rect(res_down.rect));
+                });
+            });
+
+        let left_stack_vert_h = action_btn_size.y * 2.0 + gap;
+        let left_compact_horiz = dpad_top - top_safe_y < left_stack_vert_h + 10.0 * touch_scale;
+        let left_stack_h = if left_compact_horiz {
+            action_btn_size.y
+        } else {
+            left_stack_vert_h
+        };
+        let left_stack_y = (dpad_top - left_stack_h - 12.0 * touch_scale).max(top_safe_y);
+        let mut left_stack_x = dpad_left;
+        if Self::race_playback_button_showing() && !is_landscape {
+            let playback_mid = screen.center().y;
+            if left_stack_y < playback_mid + 24.0 * scale
+                && left_stack_y + left_stack_h > playback_mid - 24.0 * scale
+            {
+                left_stack_x += 36.0 * scale;
+            }
+        }
+        egui::Area::new(egui::Id::new("free_camera_touch_left_actions"))
+            .fixed_pos(egui::pos2(left_stack_x, left_stack_y))
+            .show(ctx, |ui| {
+                ui.spacing_mut().item_spacing = egui::vec2(gap, gap);
+                if left_compact_horiz {
+                    ui.horizontal(|ui| {
+                        if Self::icon_touch_button(
+                            ui,
+                            "\u{f0e2}",
+                            action_btn_size,
+                            action_icon_size,
+                            false,
+                        ).clicked() {
+                            free_camera::touch_reset();
+                        }
+                        if Self::icon_touch_button(
+                            ui,
+                            "\u{f03d}",
+                            action_btn_size,
+                            action_icon_size,
+                            false,
+                        ).clicked() {
+                            free_camera::touch_cycle_mode();
+                        }
+                    });
+                } else {
+                    ui.vertical(|ui| {
+                        if Self::icon_touch_button(
+                            ui,
+                            "\u{f0e2}",
+                            action_btn_size,
+                            action_icon_size,
+                            false,
+                        ).clicked() {
+                            free_camera::touch_reset();
+                        }
+                        if Self::icon_touch_button(
+                            ui,
+                            "\u{f03d}",
+                            action_btn_size,
+                            action_icon_size,
+                            false,
+                        ).clicked() {
+                            free_camera::touch_cycle_mode();
+                        }
+                    });
+                }
+            });
+
+        let mode = free_camera::mode();
+        let is_follow = mode == FreeCameraMode::SelfieStick;
+        let show_targets = scene == free_camera::CameraScene::Race || mode != FreeCameraMode::Free;
+        let show_parts = scene == free_camera::CameraScene::Live && is_follow;
+        let mut right_cluster_top = up_down_top;
+
+        if is_follow || show_targets || show_parts {
+            let full_rows = usize::from(is_follow) + usize::from(show_targets) + usize::from(show_parts);
+            let full_h = full_rows as f32 * action_btn_size.y + (full_rows.saturating_sub(1)) as f32 * gap;
+            let avail_right_h = up_down_top - 10.0 * touch_scale - top_safe_y;
+            let merge_flip_with_targets = is_follow && show_targets && avail_right_h < full_h;
+            let effective_rows = if merge_flip_with_targets {
+                full_rows - 1
+            } else {
+                full_rows
+            };
+            let right_h = effective_rows as f32 * action_btn_size.y
+                + (effective_rows.saturating_sub(1)) as f32 * gap;
+            let right_cols: usize = if merge_flip_with_targets {
+                3
+            } else if show_targets || show_parts {
+                2
+            } else {
+                1
+            };
+            let right_w = right_cols as f32 * action_btn_size.x
+                + (right_cols.saturating_sub(1)) as f32 * gap;
+            let right_x = screen.right() - side_margin - right_w;
+            let right_gap_above_updown = if is_landscape {
+                14.0 * touch_scale
+            } else {
+                24.0 * touch_scale
+            };
+            let right_y = (up_down_top - right_h - right_gap_above_updown).max(top_safe_y);
+            right_cluster_top = right_cluster_top.min(right_y);
+
+            egui::Area::new(egui::Id::new("free_camera_touch_right_actions"))
+                .fixed_pos(egui::pos2(right_x, right_y))
+                .show(ctx, |ui| {
+                    ui.spacing_mut().item_spacing = egui::vec2(gap, gap);
+                    ui.vertical(|ui| {
+                        if is_follow && !merge_flip_with_targets {
+                            ui.horizontal(|ui| {
+                                if right_cols > 1 {
+                                    let spacer_w = (right_cols - 1) as f32 * action_btn_size.x
+                                        + (right_cols - 2) as f32 * gap;
+                                    ui.allocate_space(egui::vec2(spacer_w, action_btn_size.y));
+                                }
+                                if Self::icon_touch_button(
+                                    ui,
+                                    "\u{f0ec}",
+                                    action_btn_size,
+                                    action_icon_size,
+                                    false,
+                                ).clicked() {
+                                    free_camera::touch_reverse();
+                                }
+                            });
+                        }
+                        if show_targets {
+                            ui.horizontal(|ui| {
+                                if merge_flip_with_targets {
+                                    if Self::icon_touch_button(
+                                        ui,
+                                        "\u{f0ec}",
+                                        action_btn_size,
+                                        action_icon_size,
+                                        false,
+                                    )
+                                    .clicked()
+                                    {
+                                        free_camera::touch_reverse();
+                                    }
+                                }
+                                if Self::icon_touch_button(
+                                    ui,
+                                    "\u{f053}",
+                                    action_btn_size,
+                                    action_icon_size,
+                                    false,
+                                ).clicked() {
+                                    free_camera::touch_previous_target();
+                                }
+                                if Self::icon_touch_button(
+                                    ui,
+                                    "\u{f054}",
+                                    action_btn_size,
+                                    action_icon_size,
+                                    false,
+                                ).clicked() {
+                                    free_camera::touch_next_target();
+                                }
+                            });
+                        }
+                        if show_parts {
+                            ui.horizontal(|ui| {
+                                if right_cols > 2 {
+                                    let spacer_w = (right_cols - 2) as f32 * action_btn_size.x
+                                        + (right_cols - 3) as f32 * gap;
+                                    ui.allocate_space(egui::vec2(spacer_w, action_btn_size.y));
+                                }
+                                if Self::icon_touch_button(
+                                    ui,
+                                    "\u{f100}",
+                                    action_btn_size,
+                                    action_icon_size,
+                                    false,
+                                ).clicked() {
+                                    free_camera::touch_previous_live_part();
+                                }
+                                if Self::icon_touch_button(
+                                    ui,
+                                    "\u{f101}",
+                                    action_btn_size,
+                                    action_icon_size,
+                                    false,
+                                ).clicked() {
+                                    free_camera::touch_next_live_part();
+                                }
+                            });
+                        }
+                    });
+                });
+        }
+
+        FREE_CAMERA_TOUCH_RIGHT_TOP.store(right_cluster_top.to_bits(), atomic::Ordering::Release);
+        free_camera::set_touch_control_rects(rects);
     }
 
     const ICON_IMAGE: egui::ImageSource<'static> = egui::include_image!("../../../assets/icon.png");
@@ -2805,10 +3252,8 @@ impl Gui {
     }
 
     pub fn is_empty(&self) -> bool {
-        #[cfg(target_os = "windows")]
-        let free_camera_overlay = crate::core::free_camera::has_overlay_message();
-        #[cfg(not(target_os = "windows"))]
-        let free_camera_overlay = false;
+        let free_camera_overlay = crate::core::free_camera::has_overlay_message()
+            || crate::core::free_camera::has_android_touch_controls();
 
         !self.splash_visible
             && !self.menu_visible
@@ -3277,10 +3722,10 @@ pub fn save_and_reload_config(config: hachimi::Config) {
     }
     let notif = match Hachimi::instance().save_and_reload_config(config) {
         Ok(_) => {
+            crate::core::free_camera::reload_runtime_config();
             #[cfg(target_os = "windows")]
             {
                 crate::windows::wnd_hook::apply_freeform_window_config();
-                crate::core::free_camera::reload_runtime_config();
                 apply_pending_title();
             }
             t!("notification.config_saved").into_owned()
