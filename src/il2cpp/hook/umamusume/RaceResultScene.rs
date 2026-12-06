@@ -1,9 +1,6 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::{
-    core::{game::Region, Hachimi},
-    il2cpp::{symbols::get_method_addr, types::*},
-};
+use crate::il2cpp::{symbols::get_method_addr_opt, types::*};
 
 use super::RaceViewBase;
 
@@ -23,46 +20,51 @@ fn set_active() {
     }
 }
 
-type SetupCaptureFn = extern "C" fn(this: *mut Il2CppObject);
+type NoArgsFn = extern "C" fn(this: *mut Il2CppObject);
+
 extern "C" fn SetupCapture(this: *mut Il2CppObject) {
     set_active();
-    get_orig_fn!(SetupCapture, SetupCaptureFn)(this);
+    get_orig_fn!(SetupCapture, NoArgsFn)(this);
 }
 
-type SetupTeamCaptureFn = extern "C" fn(this: *mut Il2CppObject);
 extern "C" fn SetupTeamCapture(this: *mut Il2CppObject) {
     set_active();
-    get_orig_fn!(SetupTeamCapture, SetupTeamCaptureFn)(this);
+    get_orig_fn!(SetupTeamCapture, NoArgsFn)(this);
 }
 
-type AlterUpdateFn = extern "C" fn(this: *mut Il2CppObject);
 extern "C" fn AlterUpdate(this: *mut Il2CppObject) {
     set_active();
-    get_orig_fn!(AlterUpdate, AlterUpdateFn)(this);
+    get_orig_fn!(AlterUpdate, NoArgsFn)(this);
 }
 
-type ReleaseFn = extern "C" fn(this: *mut Il2CppObject);
+extern "C" fn AlterLateUpdate(this: *mut Il2CppObject) {
+    set_active();
+    get_orig_fn!(AlterLateUpdate, NoArgsFn)(this);
+}
+
 extern "C" fn Release(this: *mut Il2CppObject) {
     clear_active();
-    get_orig_fn!(Release, ReleaseFn)(this);
+    get_orig_fn!(Release, NoArgsFn)(this);
 }
 
 pub fn init(umamusume: *const Il2CppImage) {
-    if Hachimi::instance().game.region != Region::Japan {
-        return;
-    }
-
     get_class_or_return!(umamusume, Gallop, RaceResultScene);
 
-    let setup_capture_addr = get_method_addr(RaceResultScene, c"SetupCapture", 0);
-    new_hook!(setup_capture_addr, SetupCapture);
+    if let Some(addr) = get_method_addr_opt(RaceResultScene, c"SetupCapture", 0) {
+        new_hook!(addr, SetupCapture);
+    }
 
-    let setup_team_capture_addr = get_method_addr(RaceResultScene, c"SetupTeamCapture", 0);
-    new_hook!(setup_team_capture_addr, SetupTeamCapture);
+    if let Some(addr) = get_method_addr_opt(RaceResultScene, c"SetupTeamCapture", 0) {
+        new_hook!(addr, SetupTeamCapture);
+    }
 
-    let alter_update_addr = get_method_addr(RaceResultScene, c"AlterUpdate", 0);
-    new_hook!(alter_update_addr, AlterUpdate);
+    if let Some(addr) = get_method_addr_opt(RaceResultScene, c"AlterUpdate", 0) {
+        new_hook!(addr, AlterUpdate);
+    } else if let Some(addr) = get_method_addr_opt(RaceResultScene, c"AlterLateUpdate", 0) {
+        new_hook!(addr, AlterLateUpdate);
+    }
 
-    let release_addr = get_method_addr(RaceResultScene, c"Release", 0);
-    new_hook!(release_addr, Release);
+    if let Some(addr) = get_method_addr_opt(RaceResultScene, c"Release", 0) {
+        new_hook!(addr, Release);
+    }
 }
