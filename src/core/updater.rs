@@ -15,31 +15,35 @@ pub struct Updater {
 }
 
 impl Updater {
-    pub fn check_for_updates(self: Arc<Self>, callback: fn(bool)) {
+    pub fn check_for_updates(self: Arc<Self>, silent: bool, callback: fn(bool)) {
         std::thread::spawn(move || {
-            match self.check_for_updates_internal() {
+            match self.check_for_updates_internal(silent) {
                 Ok(v) => callback(v),
                 Err(e) => error!("{}", e)
             }
         });
     }
 
-    fn check_for_updates_internal(&self) -> Result<bool, Error> {
+    fn check_for_updates_internal(&self, silent: bool) -> Result<bool, Error> {
         // Prevent multiple update checks running at the same time
         let Ok(_guard) = self.update_check_mutex.try_lock() else {
             // Make the suppressed check visible instead of a silent no-op.
             info!("Update check skipped: another update check is already running.");
-            if let Some(mutex) = Gui::instance() {
-                mutex
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .show_notification(&t!("notification.update_check_skipped_busy"));
+            if !silent {
+                if let Some(mutex) = Gui::instance() {
+                    mutex
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .show_notification(&t!("notification.update_check_skipped_busy"));
+                }
             }
             return Ok(false);
         };
 
-        let checking_notif_id = if let Some(mutex) = Gui::instance() {
-            mutex.lock().ok().map(|mut g| g.show_persistent_notification(&t!("notification.checking_for_updates")))
+        let checking_notif_id = if !silent {
+            Gui::instance().and_then(|mutex| {
+                mutex.lock().ok().map(|mut g| g.show_persistent_notification(&t!("notification.checking_for_updates")))
+            })
         } else {
             None
         };
@@ -90,10 +94,13 @@ impl Updater {
                         )));
                     }
                 }
+                return Ok(true);
             }
-        } else if let Some(mutex) = Gui::instance() {
-            if let Ok(mut gui) = mutex.lock() {
-                gui.show_notification(&t!("notification.no_updates"));
+        } else if !silent {
+            if let Some(mutex) = Gui::instance() {
+                if let Ok(mut gui) = mutex.lock() {
+                    gui.show_notification(&t!("notification.no_updates"));
+                }
             }
         }
 

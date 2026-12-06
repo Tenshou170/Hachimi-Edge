@@ -2299,7 +2299,7 @@ impl Gui {
                                 Hachimi::instance()
                                     .updater
                                     .clone()
-                                    .check_for_updates(|_| {});
+                                    .check_for_updates(false, |_| {});
                             }
 
                             ui.add_space(4.0 * scale);

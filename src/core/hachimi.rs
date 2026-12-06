@@ -835,7 +835,7 @@ impl Hachimi {
                     }
                     // Check for hachimi updates first, then translations
                     // Don't auto check for tl updates if it's not up to date
-                    hachimi.updater.clone().check_for_updates(|new_update| {
+                    hachimi.updater.clone().check_for_updates(true, |new_update| {
                         let hachimi = Hachimi::instance();
                         let config = hachimi.config.load();
                         if !new_update && !config.translator_mode {
