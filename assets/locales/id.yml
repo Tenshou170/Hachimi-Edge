@@ -125,7 +125,6 @@ notification:
   mod_update_all_failed: "Pembaruan addon gagal: verifikasi semua %{count} file gagal. Periksa log untuk info lanjutan."
   errors_during_update: "%{count} error terjadi ketika pembaruan. Periksa log untuk info lanjutan."
   checking_for_updates: "Memeriksa pembaruan..."
-  github_update_unreachable: "Tidak dapat terhubung ke GitHub, mencoba menggunakan Codeberg..."
   no_updates: "Tidak ada pembaruan."
   update_check_skipped_busy: "Pemeriksaan pembaruan dilewati: pemeriksaan lain sedang berjalan."
   update_check_skipped_pending: "Pemeriksaan pembaruan dilewati: sudah ada pembaruan yang menunggu."

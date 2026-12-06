@@ -125,7 +125,6 @@ notification:
   mod_update_all_failed: "附加组件更新失败：全部 %{count} 个文件校验失败，详情请参阅日志"
   errors_during_update: "更新过程中出现 %{count} 个错误，详情请参阅日志"
   checking_for_updates: "正在检查更新..."
-  github_update_unreachable: "无法连接 GitHub，正在尝试使用 Codeberg..."
   no_updates: "无可用更新"
   update_check_skipped_busy: "已跳过更新检查：已有其他更新检查正在进行。"
   update_check_skipped_pending: "已跳过更新检查：已有待处理的更新。"

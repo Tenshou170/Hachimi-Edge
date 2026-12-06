@@ -125,7 +125,6 @@ notification:
   mod_update_all_failed: "Actualización de addon fallida: la verificación falló para los %{count} archivos. Comprueba los registros para más detalles."
   errors_during_update: "Se produjeron errores al actualizar (%{count}). Comprueba los registros para más detalles."
   checking_for_updates: "Buscando actualizaciones..."
-  github_update_unreachable: "No se puede conectar a GitHub, intentando con Codeberg..."
   no_updates: "No hay actualizaciones."
   update_check_skipped_busy: "Búsqueda de actualizaciones omitida: ya hay otra búsqueda en curso."
   update_check_skipped_pending: "Búsqueda de actualizaciones omitida: ya hay una actualización pendiente."

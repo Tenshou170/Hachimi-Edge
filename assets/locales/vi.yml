@@ -125,7 +125,6 @@ notification:
   mod_update_all_failed: "Cập nhật addon thất bại: tất cả %{count} tệp đều xác thực thất bại. Kiểm tra log để biết thêm thông tin."
   errors_during_update: "%{count} lỗi đã xảy ra trong lúc cập nhật. Kiểm tra log để biết thêm thông tin."
   checking_for_updates: "Đang kiểm tra cập nhật..."
-  github_update_unreachable: "Không thể kết nối với GitHub, đang thử sử dụng Codeberg..."
   no_updates: "Không có bản cập nhật."
   update_check_skipped_busy: "Đã bỏ qua kiểm tra cập nhật: một lần kiểm tra khác đang chạy."
   update_check_skipped_pending: "Đã bỏ qua kiểm tra cập nhật: đã có bản cập nhật đang chờ."

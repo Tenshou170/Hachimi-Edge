@@ -125,7 +125,6 @@ notification:
   mod_update_all_failed: "附加元件更新失敗：全部 %{count} 個檔案驗證失敗，請查看記錄以獲取詳細資訊。"
   errors_during_update: "更新時發生 %{count} 個錯誤，請查看記錄以獲取詳細資訊。"
   checking_for_updates: "正在檢查更新..."
-  github_update_unreachable: "無法連線至 GitHub，正在嘗試改用 Codeberg 中⋯⋯"
   no_updates: "沒有可用的更新。"
   update_check_skipped_busy: "已略過更新檢查：已有其他更新檢查正在進行。"
   update_check_skipped_pending: "已略過更新檢查：已有待處理的更新。"

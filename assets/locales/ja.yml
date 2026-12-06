@@ -125,7 +125,6 @@ notification:
   mod_update_all_failed: "アドオンのアップデートに失敗しました: %{count}件すべてのファイルの検証に失敗しました。詳細はログを確認してください。"
   errors_during_update: "アップデート中に%{count}件のエラーが発生しました。詳細はログを確認してください。"
   checking_for_updates: "アップデートを確認中..."
-  github_update_unreachable: "GitHubに接続できないため、Codebergを試しています..."
   no_updates: "アップデートはありません。"
   update_check_skipped_busy: "アップデート確認をスキップ: 別のアップデート確認が既に実行中です。"
   update_check_skipped_pending: "アップデート確認をスキップ: アップデートが既に保留中です。"

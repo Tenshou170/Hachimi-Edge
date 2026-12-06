@@ -125,7 +125,6 @@ notification:
   mod_update_all_failed: "Nabigo ang pag-update ng addon: nabigo ang pag-verify ng lahat ng %{count} na file. Suriin ang mga log para sa mga detalye."
   errors_during_update: "May %{count} na error na nangyari habang naga-update. Suriin ang mga log para sa mga detalye."
   checking_for_updates: "Tinitignan kung may update..."
-  github_update_unreachable: "Hindi makakonekta sa GitHub, sinusubukan ang Codeberg..."
   no_updates: "Walang update na available."
   update_check_skipped_busy: "Nilaktawan ang paghahanap ng update: may isa pang paghahanap na tumatakbo."
   update_check_skipped_pending: "Nilaktawan ang paghahanap ng update: may nakabinbin nang update."
