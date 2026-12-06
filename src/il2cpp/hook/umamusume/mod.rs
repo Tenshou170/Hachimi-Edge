@@ -127,45 +127,25 @@ pub mod WindowsGamepadControl;
 pub mod TapEffectController;
 pub mod MasterCharacterSystemText;
 pub mod Notification;
-#[cfg(target_os = "windows")]
 pub mod ILiveTimelineGroupDataWithName;
-#[cfg(target_os = "windows")]
 pub mod LiveTimelineKeyObjectData;
-#[cfg(target_os = "windows")]
 pub mod LiveTimelineKeyObjectDataList;
-#[cfg(target_os = "windows")]
 pub mod LiveTimelineObjectData;
-#[cfg(target_os = "windows")]
 mod LiveTimelineControl;
-#[cfg(target_os = "windows")]
 mod LiveTimelineCamera;
-#[cfg(target_os = "windows")]
 pub mod LiveTimelineWorkSheet;
-#[cfg(target_os = "windows")]
 pub mod LiveTimelineKeyPostFilmDataList;
-#[cfg(target_os = "windows")]
 pub mod LiveTimelineKeyCameraPositionData;
-#[cfg(target_os = "windows")]
 mod LiveTimelineKeyCameraLookAtData;
-#[cfg(target_os = "windows")]
 mod LiveTimelineKeyMultiCameraPositionData;
-#[cfg(target_os = "windows")]
 mod CameraLookAt;
-#[cfg(target_os = "windows")]
 pub mod LiveA2UController;
-#[cfg(target_os = "windows")]
 pub mod LiveCameraCullingLayer_Helper;
-#[cfg(target_os = "windows")]
 pub mod LiveFadeController;
-#[cfg(target_os = "windows")]
 pub mod LiveFlashController;
-#[cfg(target_os = "windows")]
 pub mod MultiCameraComposite;
-#[cfg(target_os = "windows")]
 mod CharacterObject;
-#[cfg(target_os = "windows")]
 mod LiveModelController;
-#[cfg(target_os = "windows")]
 pub mod TransformCanceler;
 pub mod ModelController;
 pub mod RaceCameraManager;
@@ -179,7 +159,6 @@ pub mod HorseRaceInfo;
 pub mod RaceHorseData;
 pub mod HorseRaceAIBase;
 pub mod HorseRaceAIReplay;
-#[cfg(target_os = "windows")]
 mod HorseRaceInfoReplay;
 pub mod JikkyoControllerBase;
 pub mod Jikkyo;
@@ -355,30 +334,29 @@ pub fn init() {
         BackKeyInputManager::init(image);
         WindowsGamepadControl::init(image);
         MainGameInitializer::init(image);
-        ILiveTimelineGroupDataWithName::init(image);
-        LiveTimelineKeyObjectData::init(image);
-        LiveTimelineKeyObjectDataList::init(image);
-        LiveTimelineObjectData::init(image);
-        LiveTimelineControl::init(image);
-        LiveTimelineCamera::init(image);
-        LiveTimelineWorkSheet::init(image);
-        LiveTimelineKeyPostFilmDataList::init(image);
-        LiveTimelineKeyCameraPositionData::init(image);
-        LiveTimelineKeyCameraLookAtData::init(image);
-        LiveTimelineKeyMultiCameraPositionData::init(image);
-        CameraLookAt::init(image);
-        LiveA2UController::init(image);
-        LiveCameraCullingLayer_Helper::init(image);
-        LiveFadeController::init(image);
-        LiveFlashController::init(image);
-        MultiCameraComposite::init(image);
-        CharacterObject::init(image);
-        LiveModelController::init(image);
-        TransformCanceler::init(image);
-        HorseRaceInfoReplay::init(image);
         PartsScheduleBookAutoPlayScreen::init(image);
         LandscapeUIManager::init(image);
     }
+    ILiveTimelineGroupDataWithName::init(image);
+    LiveTimelineKeyObjectData::init(image);
+    LiveTimelineKeyObjectDataList::init(image);
+    LiveTimelineObjectData::init(image);
+    LiveTimelineControl::init(image);
+    LiveTimelineCamera::init(image);
+    LiveTimelineWorkSheet::init(image);
+    LiveTimelineKeyPostFilmDataList::init(image);
+    LiveTimelineKeyCameraPositionData::init(image);
+    LiveTimelineKeyCameraLookAtData::init(image);
+    LiveTimelineKeyMultiCameraPositionData::init(image);
+    CameraLookAt::init(image);
+    LiveA2UController::init(image);
+    LiveCameraCullingLayer_Helper::init(image);
+    LiveFadeController::init(image);
+    LiveFlashController::init(image);
+    MultiCameraComposite::init(image);
+    CharacterObject::init(image);
+    LiveModelController::init(image);
+    TransformCanceler::init(image);
     ModelController::init(image);
     RaceCameraManager::init(image);
     RaceCameraEventBase::init(image);
@@ -386,6 +364,7 @@ pub fn init() {
     RaceViewBase::init(image);
     RaceEffectManager::init(image);
     RaceResultScene::init(image);
+    HorseRaceInfoReplay::init(image);
     HorseData::init(image);
     HorseRaceInfo::init(image);
     RaceHorseData::init(image);

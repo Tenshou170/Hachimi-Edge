@@ -17,7 +17,6 @@ use std::{
 };
 use serde::{Deserialize, Serialize};
 
-#[cfg(target_os = "windows")]
 use std::{
     collections::HashMap,
     sync::{
@@ -25,7 +24,6 @@ use std::{
         Mutex,
     },
 };
-#[cfg(target_os = "windows")]
 use once_cell::sync::Lazy;
 
 #[cfg(target_os = "android")]
@@ -35,7 +33,6 @@ pub mod LiveLoadSettings;
 
 use LiveLoadSettings::{CharacterInfo, RaceInfo};
 
-#[cfg(target_os = "windows")]
 use super::{
     CharacterObject,
     LiveA2UController,
@@ -47,7 +44,6 @@ use super::{
     MultiCameraComposite,
     TransformCanceler,
 };
-#[cfg(target_os = "windows")]
 use crate::{
     core::game::Region,
     core::free_camera::{self, CameraScene},
@@ -57,23 +53,15 @@ use crate::{
     }
 };
 
-#[cfg(target_os = "windows")]
 static LAST_LIVE_TARGET_HEAD_POS: Lazy<Mutex<Option<Vector3_t>>> = Lazy::new(|| Mutex::new(None));
 
-#[cfg(target_os = "windows")]
 const LIVE_TELEPORT_MIN_TIME_SEC: f32 = 0.15;
-#[cfg(target_os = "windows")]
 const LIVE_TELEPORT_MAX_STEP_SEC: f32 = 0.25;
-#[cfg(target_os = "windows")]
 const LIVE_TELEPORT_JUMP_DIST_SQ: f32 = 2.25;
-#[cfg(target_os = "windows")]
 const LIVE_TELEPORT_SNAP_ZERO_SQ: f32 = 0.1225;
-#[cfg(target_os = "windows")]
 const LIVE_TELEPORT_Y_DEADZONE: f32 = 0.2;
-#[cfg(target_os = "windows")]
 const LIVE_TELEPORT_OWNER_MATCH_EPS_SQ: f32 = 1e-4;
 
-#[cfg(target_os = "windows")]
 struct LiveCharaTeleportEntry {
     prev_anim_delta: Vector3_t,
     comp: Vector3_t,
@@ -82,7 +70,6 @@ struct LiveCharaTeleportEntry {
     has_written_owner: bool,
 }
 
-#[cfg(target_os = "windows")]
 struct LiveCharaTeleportState {
     director_addr: usize,
     last_live_time: Option<f32>,
@@ -90,7 +77,6 @@ struct LiveCharaTeleportState {
     entries: HashMap<usize, LiveCharaTeleportEntry>,
 }
 
-#[cfg(target_os = "windows")]
 impl LiveCharaTeleportState {
     fn new() -> Self {
         Self {
@@ -109,18 +95,15 @@ impl LiveCharaTeleportState {
     }
 }
 
-#[cfg(target_os = "windows")]
 static LIVE_CHARA_TELEPORT_STATE: Lazy<Mutex<LiveCharaTeleportState>> =
     Lazy::new(|| Mutex::new(LiveCharaTeleportState::new()));
 
-#[cfg(target_os = "windows")]
 fn reset_live_target_jump_state() {
     *LAST_LIVE_TARGET_HEAD_POS
         .lock()
         .unwrap_or_else(|e| e.into_inner()) = None;
 }
 
-#[cfg(target_os = "windows")]
 pub fn reset_live_chara_tp_state() {
     reset_live_target_jump_state();
     LIVE_CHARA_TELEPORT_STATE
@@ -129,7 +112,6 @@ pub fn reset_live_chara_tp_state() {
         .clear();
 }
 
-#[cfg(target_os = "windows")]
 pub fn sync_live_chara_tp_suppress(director: *mut Il2CppObject) -> bool {
     if director.is_null() {
         return false;
@@ -335,60 +317,35 @@ pub fn sync_live_chara_tp_suppress(director: *mut Il2CppObject) -> bool {
     any_comp_changed
 }
 
-#[cfg(target_os = "windows")]
 static LIVE_DISABLED_HEADS: free_camera::DisabledHeadStore = once_cell::sync::Lazy::new(free_camera::new_disabled_head_store);
-#[cfg(target_os = "windows")]
 static TRANSPARENT_CAMERA_PERSPECTIVE: AtomicBool = AtomicBool::new(false);
-#[cfg(target_os = "windows")]
 static FLASH_HIDDEN_BY_FREECAM: AtomicBool = AtomicBool::new(false);
-#[cfg(target_os = "windows")]
 static FADE_HIDDEN_BY_FREECAM: AtomicBool = AtomicBool::new(false);
-#[cfg(target_os = "windows")]
 static SAVED_MAIN_CULLING_MASK: AtomicI32 = AtomicI32::new(0);
-#[cfg(target_os = "windows")]
 static LAST_DEBUG_CAMERA_SIG: AtomicU64 = AtomicU64::new(0);
-#[cfg(target_os = "windows")]
 static ACTIVE_DIRECTOR: AtomicUsize = AtomicUsize::new(0);
 
-#[cfg(target_os = "windows")]
 def_field_object_accessors!(get__multiCameraFinalCompositeArray, set__multiCameraFinalCompositeArray, MULTI_CAMERA_FINAL_COMPOSITE_ARRAY_FIELD, Il2CppArray);
-#[cfg(target_os = "windows")]
 def_field_object_accessors!(get get__multiCameraCompositionArray, MULTI_CAMERA_COMPOSITION_ARRAY_FIELD, Il2CppArray);
-#[cfg(target_os = "windows")]
 def_field_object_accessors!(get get__cameraObjects, CAMERA_OBJECTS_FIELD, Il2CppArray);
-#[cfg(target_os = "windows")]
 def_field_value_accessors!(get get__activeCameraIndex, ACTIVE_CAMERA_INDEX_FIELD, i32);
-#[cfg(target_os = "windows")]
 def_field_value_accessors!(get get__isDestroyed, IS_DESTROYED_FIELD, bool);
-#[cfg(target_os = "windows")]
 def_field_object_accessors!(get get__transparentCamera, TRANSPARENT_CAMERA_FIELD, Il2CppObject);
-#[cfg(target_os = "windows")]
 def_field_object_accessors!(get get__transparentCameraTransform, TRANSPARENT_CAMERA_TRANSFORM_FIELD, Il2CppObject);
-#[cfg(target_os = "windows")]
 def_field_object_accessors!(get get__initializeCamera, INITIALIZE_CAMERA_FIELD, Il2CppObject);
-#[cfg(target_os = "windows")]
 def_field_object_accessors!(get get__fadeController, FADE_CONTROLLER_FIELD, Il2CppObject);
 
-#[cfg(target_os = "windows")]
 def_static_field_object_accessors!(get get_mainInstance, MAIN_INSTANCE_FIELD, Il2CppObject);
-#[cfg(target_os = "windows")]
 def_static_field_object_accessors!(get get_subInstance, SUB_INSTANCE_FIELD, Il2CppObject);
 
-#[cfg(target_os = "windows")]
 def_method_wrapper_fn!(get_LiveFlashController, GET_LIVE_FLASH_CONTROLLER_ADDR, *mut Il2CppObject, this: *mut Il2CppObject);
-#[cfg(target_os = "windows")]
 def_method_wrapper_fn!(get_IsLiveFlashControllerValid, GET_IS_LIVE_FLASH_CONTROLLER_VALID_ADDR, bool, this: *mut Il2CppObject);
-#[cfg(target_os = "windows")]
 def_method_wrapper_fn!(get_LiveTimelineControl, GET_LIVE_TIMELINE_CONTROL_ADDR, *mut Il2CppObject, this: *mut Il2CppObject);
-#[cfg(target_os = "windows")]
 def_method_wrapper_fn!(get_UseSubInstance, GET_USE_SUB_INSTANCE_ADDR, bool,);
 // MCFC = MultiCameraFinalComposite
-#[cfg(target_os = "windows")]
 static mut SET_MULTI_CAMERA_FADE_VALUE_ADDR: usize = 0;
-#[cfg(target_os = "windows")]
 impl_addr_wrapper_fn!(MCFC_set_fadeValue, SET_MULTI_CAMERA_FADE_VALUE_ADDR, (), this: *mut Il2CppObject, value: f32);
 
-#[cfg(target_os = "windows")]
 const LIVE_CHARACTER_POSITIONS: &[i32] = &[
     0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 20, 21,
 ];
@@ -420,7 +377,6 @@ pub fn instance() -> *mut Il2CppObject {
     singleton.instance()
 }
 
-#[cfg(target_os = "windows")]
 fn timeline_for_director(director: *mut Il2CppObject) -> *mut Il2CppObject {
     if director.is_null() {
         return null_mut();
@@ -431,7 +387,6 @@ fn timeline_for_director(director: *mut Il2CppObject) -> *mut Il2CppObject {
     get_LiveTimelineControl(director)
 }
 
-#[cfg(target_os = "windows")]
 pub fn for_timeline(timeline: *mut Il2CppObject) -> *mut Il2CppObject {
     if Hachimi::instance().game.region == Region::Japan && !timeline.is_null() {
         for candidate in [get_subInstance(), get_mainInstance()] {
@@ -443,7 +398,6 @@ pub fn for_timeline(timeline: *mut Il2CppObject) -> *mut Il2CppObject {
     active_instance()
 }
 
-#[cfg(target_os = "windows")]
 pub fn has_other_live_timeline(dying_timeline: *mut Il2CppObject) -> bool {
     if Hachimi::instance().game.region == Region::Japan {
         let main = get_mainInstance();
@@ -463,7 +417,6 @@ pub fn has_other_live_timeline(dying_timeline: *mut Il2CppObject) -> bool {
     !tl.is_null() && tl != dying_timeline
 }
 
-#[cfg(target_os = "windows")]
 fn active_instance() -> *mut Il2CppObject {
     let director = ACTIVE_DIRECTOR.load(Ordering::Acquire) as *mut Il2CppObject;
     if !director.is_null() && !get__isDestroyed(director) {
@@ -512,9 +465,7 @@ impl_addr_wrapper_fn!(get_LiveTimeController, GET_LIVETIMECONTROLLER_ADDR, *mut 
 static mut GET_MAIN_CAMERA_OBJECT_ADDR: usize = 0;
 impl_addr_wrapper_fn!(get_MainCameraObject, GET_MAIN_CAMERA_OBJECT_ADDR, *mut Il2CppObject, this: *mut Il2CppObject);
 
-#[cfg(target_os = "windows")]
 static mut GET_MAIN_CAMERA_TRANSFORM_ADDR: usize = 0;
-#[cfg(target_os = "windows")]
 impl_addr_wrapper_fn!(get_MainCameraTransform, GET_MAIN_CAMERA_TRANSFORM_ADDR, *mut Il2CppObject, this: *mut Il2CppObject);
 
 static mut SET_DISPLAYMODE_ADDR: usize = 0;
@@ -532,9 +483,7 @@ impl_addr_wrapper_fn!(
     extra_resource_id: i32
 );
 
-#[cfg(target_os = "windows")]
 static mut GET_CHARACTER_OBJECT_FROM_POSITION_ID_ADDR: usize = 0;
-#[cfg(target_os = "windows")]
 impl_addr_wrapper_fn!(
     GetCharacterObjectFromPositionId, GET_CHARACTER_OBJECT_FROM_POSITION_ID_ADDR,
     *mut Il2CppObject, this: *mut Il2CppObject, id: i32
@@ -549,12 +498,10 @@ def_field_object_accessors!(
     _TRAINERCAMERATARGETCAMERATRANSFORM_FIELD, Il2CppObject
 );
 
-#[cfg(target_os = "windows")]
 pub fn restore_live_disabled_heads(current_index: i32, force_all: bool) {
     free_camera::restore_disabled_heads(&LIVE_DISABLED_HEADS, current_index, force_all);
 }
 
-#[cfg(target_os = "windows")]
 fn for_each_live_model_controller(
     chara_object: *mut Il2CppObject,
     mut callback: impl FnMut(*mut Il2CppObject),
@@ -572,7 +519,6 @@ fn for_each_live_model_controller(
     }
 }
 
-#[cfg(target_os = "windows")]
 pub fn apply_live_character_options_to_character(chara_object: *mut Il2CppObject) {
     if chara_object.is_null() {
         return;
@@ -594,7 +540,6 @@ pub fn apply_live_character_options_to_character(chara_object: *mut Il2CppObject
     });
 }
 
-#[cfg(target_os = "windows")]
 pub fn apply_live_character_options_to_list(character_object_list: *mut Il2CppObject) {
     let Some(character_object_list) = IList::<*mut Il2CppObject>::new(character_object_list) else {
         return;
@@ -605,7 +550,6 @@ pub fn apply_live_character_options_to_list(character_object_list: *mut Il2CppOb
     }
 }
 
-#[cfg(target_os = "windows")]
 pub fn apply_live_character_options(this: *mut Il2CppObject) {
     if this.is_null() {
         return;
@@ -694,12 +638,10 @@ fn patch_champions_live(this: *mut Il2CppObject) {
     RaceInfo::set_TrainerNameArrayForChampionsText(race_info, null_mut());
 }
 
-#[cfg(target_os = "windows")]
 fn update_free_camera_live_availability(director: *mut Il2CppObject) {
     free_camera::set_live_music_id(GetPlaySongId(director));
 }
 
-#[cfg(target_os = "windows")]
 fn force_live_fullscreen(this: *mut Il2CppObject) {
     if this.is_null() {
         return;
@@ -749,7 +691,6 @@ fn force_live_fullscreen(this: *mut Il2CppObject) {
     }
 }
 
-#[cfg(target_os = "windows")]
 fn sync_live_flash_visibility(director: *mut Il2CppObject) {
     if director.is_null() || Hachimi::instance().game.region == Region::Global {
         return;
@@ -781,7 +722,6 @@ fn sync_live_flash_visibility(director: *mut Il2CppObject) {
     }
 }
 
-#[cfg(target_os = "windows")]
 fn sync_live_fade_visibility(director: *mut Il2CppObject) {
     if director.is_null() {
         return;
@@ -798,7 +738,6 @@ fn sync_live_fade_visibility(director: *mut Il2CppObject) {
     }
 }
 
-#[cfg(target_os = "windows")]
 fn update_live_free_camera_target(this: *mut Il2CppObject) {
     let first_person = free_camera::is_live_first_person();
     let selfie_stick = free_camera::is_live_selfie_stick();
@@ -873,7 +812,6 @@ fn update_live_free_camera_target(this: *mut Il2CppObject) {
     }
 }
 
-#[cfg(target_os = "windows")]
 fn debug_log_live_target_jump(
     model_controller: *mut Il2CppObject,
     owner_pos: Vector3_t,
@@ -941,7 +879,6 @@ fn debug_log_live_target_jump(
     );
 }
 
-#[cfg(target_os = "windows")]
 fn debug_log_live_camera_state(director: *mut Il2CppObject) {
     if director.is_null() {
         return;
@@ -1089,7 +1026,6 @@ fn debug_log_live_camera_state(director: *mut Il2CppObject) {
     }
 }
 
-#[cfg(target_os = "windows")]
 fn apply_freecam_transform(
     camera_transform: *mut Il2CppObject,
     camera: *mut Il2CppObject,
@@ -1119,7 +1055,6 @@ fn apply_freecam_transform(
     }
 }
 
-#[cfg(target_os = "windows")]
 fn set_maincam_culling_mask(director: *mut Il2CppObject) {
     if director.is_null() {
         return;
@@ -1142,7 +1077,6 @@ fn set_maincam_culling_mask(director: *mut Il2CppObject) {
     }
 }
 
-#[cfg(target_os = "windows")]
 fn set_camera_culling_mask(camera: *mut Il2CppObject, fallback_mask: i32) {
     if camera.is_null() || fallback_mask == 0 {
         return;
@@ -1155,7 +1089,6 @@ fn set_camera_culling_mask(camera: *mut Il2CppObject, fallback_mask: i32) {
     }
 }
 
-#[cfg(target_os = "windows")]
 fn apply_freecam_maincam(director: *mut Il2CppObject) {
     if director.is_null() || !free_camera::is_scene_enabled(CameraScene::Live) {
         return;
@@ -1210,13 +1143,11 @@ fn apply_freecam_maincam(director: *mut Il2CppObject) {
     }
 }
 
-#[cfg(target_os = "windows")]
 pub fn set_live_freecam_out(director: *mut Il2CppObject) {
     force_live_fullscreen(director);
     apply_freecam_maincam(director);
 }
 
-#[cfg(target_os = "windows")]
 pub fn apply_paused_free_camera() {
     if !is_live_paused() {
         return;
@@ -1264,16 +1195,13 @@ extern "C" fn Awake(this: *mut Il2CppObject) {
     IS_LIVE_SCENE.store(true, Ordering::Release);
     IS_LIVE_PAUSED.store(IsPauseLive(this), Ordering::Release);
 
-    #[cfg(target_os = "windows")]
-    {
-        TRANSPARENT_CAMERA_PERSPECTIVE.store(false, Ordering::Release);
-        FLASH_HIDDEN_BY_FREECAM.store(false, Ordering::Release);
-        FADE_HIDDEN_BY_FREECAM.store(false, Ordering::Release);
-        SAVED_MAIN_CULLING_MASK.store(0, Ordering::Release);
-        LAST_DEBUG_CAMERA_SIG.store(0, Ordering::Release);
-        reset_live_chara_tp_state();
-        update_free_camera_live_availability(this);
-    }
+    TRANSPARENT_CAMERA_PERSPECTIVE.store(false, Ordering::Release);
+    FLASH_HIDDEN_BY_FREECAM.store(false, Ordering::Release);
+    FADE_HIDDEN_BY_FREECAM.store(false, Ordering::Release);
+    SAVED_MAIN_CULLING_MASK.store(0, Ordering::Release);
+    LAST_DEBUG_CAMERA_SIG.store(0, Ordering::Release);
+    reset_live_chara_tp_state();
+    update_free_camera_live_availability(this);
 
     if is_trainer_live_director(this) && Hachimi::instance().config.load().trainer_live_landscape {
         set_displayMode(this, DisplayMode::Landscape);
@@ -1317,9 +1245,7 @@ extern "C" fn ApplyTrainerCameraFov(this: *mut Il2CppObject) {
     }
 }
 
-#[cfg(target_os = "windows")]
 type AlterUpdateFn = extern "C" fn(this: *mut Il2CppObject, delta_time: f32, is_update_delta_time: bool);
-#[cfg(target_os = "windows")]
 extern "C" fn AlterUpdate(this: *mut Il2CppObject, delta_time: f32, is_update_delta_time: bool) {
     free_camera::begin_live_director_update();
     get_orig_fn!(AlterUpdate, AlterUpdateFn)(this, delta_time, is_update_delta_time);
@@ -1328,16 +1254,13 @@ extern "C" fn AlterUpdate(this: *mut Il2CppObject, delta_time: f32, is_update_de
 
 // The Global client's `Director.AlterUpdate` takes no arguments. The override
 // logic below never used them, so the same body is shared between both shapes.
-#[cfg(target_os = "windows")]
 type AlterUpdateNoArgsFn = extern "C" fn(this: *mut Il2CppObject);
-#[cfg(target_os = "windows")]
 extern "C" fn AlterUpdateNoArgs(this: *mut Il2CppObject) {
     free_camera::begin_live_director_update();
     get_orig_fn!(AlterUpdateNoArgs, AlterUpdateNoArgsFn)(this);
     alter_update_common(this);
 }
 
-#[cfg(target_os = "windows")]
 fn alter_update_common(this: *mut Il2CppObject) {
     ACTIVE_DIRECTOR.store(this as usize, Ordering::Release);
     if !free_camera::is_scene_enabled(CameraScene::Live)
@@ -1394,9 +1317,7 @@ extern "C" fn SetupOrientation(this: *mut Il2CppObject, display_mode: DisplayMod
     get_orig_fn!(SetupOrientation, SetupOrientationFn)(this, target_display_mode);
 }
 
-#[cfg(target_os = "windows")]
 type AlterLateUpdateFn = extern "C" fn(this: *mut Il2CppObject);
-#[cfg(target_os = "windows")]
 extern "C" fn AlterLateUpdate(this: *mut Il2CppObject) {
     ACTIVE_DIRECTOR.store(this as usize, Ordering::Release);
     let teleport_updated = sync_live_chara_tp_suppress(this);
@@ -1414,9 +1335,7 @@ extern "C" fn AlterLateUpdate(this: *mut Il2CppObject) {
     debug_log_live_camera_state(this);
 }
 
-#[cfg(target_os = "windows")]
 type UpdateMainCameraFn = extern "C" fn(this: *mut Il2CppObject);
-#[cfg(target_os = "windows")]
 extern "C" fn UpdateMainCamera(this: *mut Il2CppObject) {
     get_orig_fn!(UpdateMainCamera, UpdateMainCameraFn)(this);
     if free_camera::is_scene_enabled(CameraScene::Live) {
@@ -1425,7 +1344,6 @@ extern "C" fn UpdateMainCamera(this: *mut Il2CppObject) {
     }
 }
 
-#[cfg(target_os = "windows")]
 type UpdateTransparentCameraFn = extern "C" fn(
     this: *mut Il2CppObject,
     enabled: bool,
@@ -1433,7 +1351,6 @@ type UpdateTransparentCameraFn = extern "C" fn(
     orthographic_size: f32,
     is_default_transform: bool,
 );
-#[cfg(target_os = "windows")]
 extern "C" fn UpdateTransparentCamera(
     this: *mut Il2CppObject,
     mut enabled: bool,
@@ -1486,7 +1403,6 @@ pub fn init(umamusume: *const Il2CppImage) {
         _TRAINERCAMERATARGETCAMERA_FIELD = get_field_from_name_opt(Director, c"_trainerCameraTargetCamera").unwrap_or(null_mut());
         _TRAINERCAMERATARGETCAMERATRANSFORM_FIELD = get_field_from_name_opt(Director, c"_trainerCameraTargetCameraTransform").unwrap_or(null_mut());
 
-        #[cfg(target_os = "windows")]
         {
             GET_MAIN_CAMERA_TRANSFORM_ADDR = get_method_addr(Director, c"get_MainCameraTransform", 0);
             GET_CHARACTER_OBJECT_FROM_POSITION_ID_ADDR = get_method_addr(Director, c"GetCharacterObjectFromPositionId", 1);
@@ -1541,6 +1457,7 @@ pub fn init(umamusume: *const Il2CppImage) {
     {
         let setup_orientation_addr = get_method_addr(Director, c"SetupOrientation", 1);
         new_hook!(setup_orientation_addr, SetupOrientation);
+    }
 
         // JP passes (delta_time, is_update_delta_time); the Global client's
         // AlterUpdate takes no arguments.
@@ -1565,6 +1482,5 @@ pub fn init(umamusume: *const Il2CppImage) {
 
             let update_transparent_camera_addr = get_method_addr(Director, c"UpdateTransparentCamera", 4);
             new_hook!(update_transparent_camera_addr, UpdateTransparentCamera);
-        }
     }
 }

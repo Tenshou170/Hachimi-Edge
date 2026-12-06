@@ -6,14 +6,11 @@ use crate::{
     },
 };
 
-#[cfg(target_os = "windows")]
-use super::HorseRaceInfoReplay;
-use super::{RaceCameraManager, RaceResultScene, RaceViewBase};
+use super::{HorseRaceInfoReplay, RaceCameraManager, RaceResultScene, RaceViewBase};
 
 type OnDestroyFn = extern "C" fn(this: *mut Il2CppObject);
 extern "C" fn OnDestroy(this: *mut Il2CppObject) {
     RaceViewBase::restore_race_disabled_heads(0, true);
-    #[cfg(target_os = "windows")]
     HorseRaceInfoReplay::clear_gate_no_cache();
     RaceResultScene::clear_active();
     RaceCameraManager::clear_managed_race_cameras();
