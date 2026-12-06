@@ -50,6 +50,8 @@ high: "높음"
 circle: "원형"
 hard: "하드"
 soft: "소프트"
+gyroscope: "자이로스코프"
+accelerometer: "가속도계"
 
 change_translation_repo:
   title: "번역 저장소 변경"
@@ -490,15 +492,23 @@ key_names:
 free_camera:
   enable: "프리 카메라 활성화"
   settings_title: "프리 카메라 설정"
-  section_general: "일반"
-  section_live: "라이브 시어터"
-  section_race: "레이스"
-  section_keybinds: "Windows 단축키"
+  section_general: "\ue8b8 일반"
+  section_live: "\ue029 라이브"
+  section_race: "\ue153 레이스"
+  section_keybinds: "\ue312 단축키"
   remove_camera_effects: "카메라 특수효과 제거"
   live_remove_screen_effects: "화면 특수효과 제거"
   live_disable_character_teleport: "캐릭터 순간이동 비활성화"
   live_force_all_characters_visible: "모든 캐릭터 항상 표시"
   show_overlay: "전환 오버레이 표시"
+  touch_controls_toggle: "\ue429 프리캠"
+  android_controls_button: "터치 컨트롤"
+  touch_sensitivity: "터치 시점 이동 감도"
+  lookaround_mode: "시점 이동 모드"
+  gyro_sensitivity: "자이로스코프 감도"
+  gyro_deadzone: "자이로스코프 데드존"
+  accelero_sensitivity: "가속도계 감도"
+  accelero_deadzone: "가속도계 데드존"
   selfie_use_head_transform: "캐릭터 추적 시 셀카봉 모드 사용"
   mode: "카메라 모드"
   mode_free: "자유 이동 (Free)"
@@ -524,6 +534,7 @@ free_camera:
   live_follow_smooth_pos_step: "라이브 위치 스무딩"
   live_first_person_offset: "라이브 1인칭 오프셋"
   race_target_index: "레이스 대상 번호 (-1 = 자동)"
+  reset_on_race_end: "레이스 종료 시 초기화"
   race_follow_offset: "레이스 추적 오프셋"
   race_follow_distance: "레이스 추적 거리"
   race_first_person_lookat_offset: "레이스 시선 오프셋"
@@ -595,3 +606,11 @@ free_camera:
     * **D-Pad 좌:** 이전 대상 *(추적 카메라 & 1인칭 시점)*
     * **D-Pad 상:** 다음 신체 부위 *(추적 카메라 전용)*
     * **D-Pad 하:** 이전 신체 부위 *(추적 카메라 전용)*
+
+    ---
+
+    ## 터치 컨트롤 (Android)
+    자유 카메라 설정에서 **터치 컨트롤**을 활성화하면 상단에 **프리캠** 전환 버튼이 표시되고 터치 제스처가 활성화됩니다:
+    * **한 손가락 드래그:** 둘러보기
+    * **두 손가락 핀치:** FOV 증가 / 감소
+    * **화면 방향키 및 위 / 아래 버튼:** 카메라 이동 (드래그 시점 이동 및 멀티터치 동시 입력 지원)

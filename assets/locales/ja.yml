@@ -50,6 +50,8 @@ high: "高"
 circle: "円形"
 hard: "ハード"
 soft: "ソフト"
+gyroscope: "ジャイロスコープ"
+accelerometer: "加速度センサー"
 
 change_translation_repo:
   title: "翻訳リポジトリの変更"
@@ -492,15 +494,23 @@ key_names:
 free_camera:
   enable: "フリーカメラを有効化"
   settings_title: "フリーカメラ設定"
-  section_general: "一般"
-  section_live: "ライブシアター"
-  section_race: "レース"
-  section_keybinds: "Windows キーバインド"
+  section_general: "\ue8b8 一般"
+  section_live: "\ue029 ライブ"
+  section_race: "\ue153 レース"
+  section_keybinds: "\ue312 キーバインド"
   remove_camera_effects: "カメラエフェクトを除去"
   live_remove_screen_effects: "スクリーンエフェクトを除去"
   live_disable_character_teleport: "キャラクターのテレポートを無効化"
   live_force_all_characters_visible: "すべてのキャラクターを常に表示"
   show_overlay: "切り替えオーバーレイを表示"
+  touch_controls_toggle: "\ue429 フリーカメラ"
+  android_controls_button: "タッチ操作"
+  touch_sensitivity: "タッチ視点移動感度"
+  lookaround_mode: "視点移動モード"
+  gyro_sensitivity: "ジャイロ感度"
+  gyro_deadzone: "ジャイロデッドゾーン"
+  accelero_sensitivity: "加速度センサー感度"
+  accelero_deadzone: "加速度センサーデッドゾーン"
   selfie_use_head_transform: "キャラクター追従時にセルカ棒を使用"
   mode: "モード"
   mode_free: "フリー移動"
@@ -526,6 +536,7 @@ free_camera:
   live_follow_smooth_pos_step: "ライブ 位置のスムージング"
   live_first_person_offset: "ライブ 一人称オフセット"
   race_target_index: "レース ターゲット番号 (-1 = 自動)"
+  reset_on_race_end: "レース終了時にリセット"
   race_follow_offset: "レース 追従オフセット"
   race_follow_distance: "レース 追従距離"
   race_first_person_lookat_offset: "レース 視点オフセット"
@@ -597,3 +608,11 @@ free_camera:
     * **十字キー 左:** 前のターゲット *(追従カメラ & 一人称視点)*
     * **十字キー 上:** 次の部位 *(追従カメラのみ)*
     * **十字キー 下:** 前の部位 *(追従カメラのみ)*
+
+    ---
+
+    ## タッチ操作（Android）
+    フリーカメラ設定で**タッチ操作**を有効にすると、上部に**フリーカメラ**切替ボタンが表示され、タッチジェスチャーが有効になります：
+    * **1本指ドラッグ：** 見回す
+    * **2本指ピンチ：** FOV を拡大 / 縮小
+    * **画面上の十字キー＆上下ボタン：** カメラ移動（ドラッグ見回しとマルチタッチ長押しの同時操作に対応）

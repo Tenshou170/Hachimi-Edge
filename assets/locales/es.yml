@@ -50,6 +50,8 @@ high: "Alto"
 circle: "Círculo"
 hard: "Duro"
 soft: "Suave"
+gyroscope: "Giroscopio"
+accelerometer: "Acelerómetro"
 
 change_translation_repo:
   title: "Cambiar repositorio de traducción"
@@ -484,15 +486,23 @@ key_names:
 free_camera:
   enable: "Activar Cámara Libre"
   settings_title: "Ajustes de Cámara Libre"
-  section_general: "General"
-  section_live: "Live Theater"
-  section_race: "Carrera"
-  section_keybinds: "Atajos de teclado de Windows"
+  section_general: "\ue8b8 General"
+  section_live: "\ue029 Live"
+  section_race: "\ue153 Carrera"
+  section_keybinds: "\ue312 Atajos de teclado"
   remove_camera_effects: "Eliminar efectos de cámara"
   live_remove_screen_effects: "Eliminar efectos de pantalla"
   live_disable_character_teleport: "Desactivar teletransporte de personajes"
   live_force_all_characters_visible: "Mostrar siempre todos los personajes"
   show_overlay: "Mostrar superposición de cambio"
+  touch_controls_toggle: "\ue429 Cámara libre"
+  android_controls_button: "Controles táctiles"
+  touch_sensitivity: "Sensibilidad táctil de cámara"
+  lookaround_mode: "Modo de vista libre"
+  gyro_sensitivity: "Sensibilidad del giroscopio"
+  gyro_deadzone: "Zona muerta del giroscopio"
+  accelero_sensitivity: "Sensibilidad del acelerómetro"
+  accelero_deadzone: "Zona muerta del acelerómetro"
   selfie_use_head_transform: "Usar palo selfie en Seguir Personaje"
   mode: "Modo"
   mode_free: "Movimiento Libre"
@@ -518,6 +528,7 @@ free_camera:
   live_follow_smooth_pos_step: "Suavizado de posición en Live"
   live_first_person_offset: "Desplazamiento de primera persona en Live"
   race_target_index: "Índice de objetivo en Carrera (-1 = auto)"
+  reset_on_race_end: "Restablecer al finalizar carrera"
   race_follow_offset: "Desplazamiento de seguimiento en Carrera"
   race_follow_distance: "Distancia de seguimiento en Carrera"
   race_first_person_lookat_offset: "Desplazamiento de mirada en Carrera"
@@ -590,3 +601,11 @@ free_camera:
     * **Cruceta Arriba:** Siguiente parte del cuerpo *(solo Seguir Personaje)*
     * **Cruceta Abajo:** Parte del cuerpo anterior *(solo Seguir Personaje)*
 
+
+    ---
+
+    ## Controles táctiles (Android)
+    Activa **Controles táctiles** en la configuración de Cámara Libre para mostrar el botón superior **Cámara libre** y habilitar los gestos táctiles:
+    * **Arrastrar con 1 dedo:** Mirar alrededor
+    * **Pellizcar con 2 dedos:** Aumentar / disminuir FOV
+    * **Cruceta en pantalla y Arriba / Abajo:** Mover cámara (admite arrastrar y mantener varios dedos a la vez)

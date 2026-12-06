@@ -50,6 +50,8 @@ high: "Cao"
 circle: "Hình tròn"
 hard: "Cứng"
 soft: "Mềm"
+gyroscope: "Con quay hồi chuyển"
+accelerometer: "Gia tốc kế"
 
 change_translation_repo:
   title: "Thay đổi kho bản dịch"
@@ -487,15 +489,23 @@ key_names:
 free_camera:
   enable: "Bật Camera Tự do"
   settings_title: "Cài đặt Camera Tự do"
-  section_general: "Chung"
-  section_live: "Live Theater"
-  section_race: "Cuộc đua"
-  section_keybinds: "Phím tắt Windows"
+  section_general: "\ue8b8 Chung"
+  section_live: "\ue029 Live"
+  section_race: "\ue153 Cuộc đua"
+  section_keybinds: "\ue312 Phím tắt"
   remove_camera_effects: "Xóa hiệu ứng camera"
   live_remove_screen_effects: "Xóa hiệu ứng màn hình"
   live_disable_character_teleport: "Tắt dịch chuyển nhân vật"
   live_force_all_characters_visible: "Luôn hiển thị tất cả nhân vật"
   show_overlay: "Hiển thị lớp phủ chuyển đổi"
+  touch_controls_toggle: "\ue429 Freecam"
+  android_controls_button: "Điều khiển cảm ứng"
+  touch_sensitivity: "Độ nhạy xoay camera cảm ứng"
+  lookaround_mode: "Chế độ xoay góc nhìn"
+  gyro_sensitivity: "Độ nhạy con quay hồi chuyển"
+  gyro_deadzone: "Vùng chết con quay hồi chuyển"
+  accelero_sensitivity: "Độ nhạy gia tốc kế"
+  accelero_deadzone: "Vùng chết gia tốc kế"
   selfie_use_head_transform: "Dùng gậy tự sướng trong Theo dõi Nhân vật"
   mode: "Chế độ"
   mode_free: "Di chuyển tự do"
@@ -521,6 +531,7 @@ free_camera:
   live_follow_smooth_pos_step: "Làm mượt vị trí Live"
   live_first_person_offset: "Độ lệch góc nhìn thứ nhất Live"
   race_target_index: "Chỉ số mục tiêu Cuộc đua (-1 = tự động)"
+  reset_on_race_end: "Đặt lại khi kết thúc cuộc đua"
   race_follow_offset: "Độ lệch theo dõi Cuộc đua"
   race_follow_distance: "Khoảng cách theo dõi Cuộc đua"
   race_first_person_lookat_offset: "Độ lệch điểm nhìn Cuộc đua"
@@ -593,3 +604,11 @@ free_camera:
     * **D-Pad Lên:** Bộ phận tiếp theo *(chỉ Theo dõi Nhân vật)*
     * **D-Pad Xuống:** Bộ phận trước đó *(chỉ Theo dõi Nhân vật)*
 
+
+    ---
+
+    ## Điều khiển cảm ứng (Android)
+    Bật **Điều khiển cảm ứng** trong Cài đặt Camera Tự do để hiển thị nút **Freecam** ở trên cùng và bật cử chỉ cảm ứng:
+    * **Vuốt 1 ngón:** Xoay góc nhìn
+    * **Chụm / mở 2 ngón:** Tăng / giảm FOV
+    * **Phím điều hướng trên màn hình & Lên / Xuống:** Di chuyển camera (hỗ trợ vừa kéo xoay vừa giữ đa chạm)

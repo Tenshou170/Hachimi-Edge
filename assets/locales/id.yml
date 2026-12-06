@@ -50,6 +50,8 @@ high: "Tinggi"
 circle: "Lingkaran"
 hard: "Keras"
 soft: "Lunak"
+gyroscope: "Giroskop"
+accelerometer: "Akselerometer"
 
 change_translation_repo:
   title: "Ubah Repo Translasi"
@@ -481,15 +483,23 @@ key_names:
 free_camera:
   enable: "Aktifkan Kamera Bebas"
   settings_title: "Pengaturan Kamera Bebas"
-  section_general: "Umum"
-  section_live: "Live Theater"
-  section_race: "Balapan"
-  section_keybinds: "Keybind Windows"
+  section_general: "\ue8b8 Umum"
+  section_live: "\ue029 Live"
+  section_race: "\ue153 Balapan"
+  section_keybinds: "\ue312 Keybind"
   remove_camera_effects: "Hapus efek kamera"
   live_remove_screen_effects: "Hapus efek layar"
   live_disable_character_teleport: "Nonaktifkan teleportasi karakter"
   live_force_all_characters_visible: "Selalu tampilkan semua karakter"
   show_overlay: "Tampilkan overlay switch"
+  touch_controls_toggle: "\ue429 Freecam"
+  android_controls_button: "Kontrol sentuh"
+  touch_sensitivity: "Sensitivitas sentuh kamera"
+  lookaround_mode: "Mode lihat sekitar"
+  gyro_sensitivity: "Sensitivitas giroskop"
+  gyro_deadzone: "Deadzone giroskop"
+  accelero_sensitivity: "Sensitivitas akselerometer"
+  accelero_deadzone: "Deadzone akselerometer"
   selfie_use_head_transform: "Gunakan tongsis di Ikuti Karakter"
   mode: "Mode"
   mode_free: "Gerakan Bebas"
@@ -515,6 +525,7 @@ free_camera:
   live_follow_smooth_pos_step: "Penghalusan posisi Live"
   live_first_person_offset: "Offset orang pertama Live"
   race_target_index: "Indeks target Balapan (-1 = otomatis)"
+  reset_on_race_end: "Reset saat balapan selesai"
   race_follow_offset: "Offset ikuti Balapan"
   race_follow_distance: "Jarak ikuti Balapan"
   race_first_person_lookat_offset: "Offset pandangan Balapan"
@@ -587,3 +598,11 @@ free_camera:
     * **D-Pad Atas:** Bagian tubuh berikutnya *(hanya Ikuti Karakter)*
     * **D-Pad Bawah:** Bagian tubuh sebelumnya *(hanya Ikuti Karakter)*
 
+
+    ---
+
+    ## Kontrol Sentuh (Android)
+    Aktifkan **Kontrol sentuh** di Pengaturan Kamera Bebas untuk menampilkan tombol **Freecam** di atas dan mengaktifkan gestur sentuh:
+    * **Seret 1 Jari:** Lihat sekitar
+    * **Cubit 2 Jari:** Perbesar / perkecil FOV
+    * **D-Pad di layar & Atas / Bawah:** Gerakkan kamera (mendukung seret sambil menahan multi-sentuh)

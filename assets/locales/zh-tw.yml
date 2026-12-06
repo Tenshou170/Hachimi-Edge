@@ -50,6 +50,8 @@ high: "高"
 circle: "圓形"
 hard: "硬陰影"
 soft: "軟陰影"
+gyroscope: "陀螺儀"
+accelerometer: "加速度計"
 
 change_translation_repo:
   title: "更換翻譯資料庫"
@@ -499,15 +501,23 @@ key_names:
 free_camera:
   enable: "啟用自由視角"
   settings_title: "自由視角設定"
-  section_general: "一般"
-  section_live: "Live 劇場"
-  section_race: "比賽"
-  section_keybinds: "Windows 按鍵綁定"
+  section_general: "\ue8b8 一般"
+  section_live: "\ue029 演唱會"
+  section_race: "\ue153 比賽"
+  section_keybinds: "\ue312 按鍵綁定"
   remove_camera_effects: "移除鏡頭效果"
   live_remove_screen_effects: "去除螢幕光效"
   live_disable_character_teleport: "停用角色瞬移"
   live_force_all_characters_visible: "使所有角色始終可見"
   show_overlay: "顯示切換提示"
+  touch_controls_toggle: "\ue429 自由視角"
+  android_controls_button: "觸控操作"
+  touch_sensitivity: "觸控靈敏度"
+  lookaround_mode: "視角移動模式"
+  gyro_sensitivity: "陀螺儀靈敏度"
+  gyro_deadzone: "陀螺儀死區"
+  accelero_sensitivity: "加速度計靈敏度"
+  accelero_deadzone: "加速度計死區"
   selfie_use_head_transform: "跟隨角色自拍棒模式"
   mode: "模式"
   mode_free: "自由移動"
@@ -533,6 +543,7 @@ free_camera:
   live_follow_smooth_pos_step: "Live 位置平滑"
   live_first_person_offset: "Live 第一人稱偏移"
   race_target_index: "比賽目標編號（-1 = 自動）"
+  reset_on_race_end: "比賽結束時重置"
   race_follow_offset: "比賽跟隨偏移"
   race_follow_distance: "比賽跟隨距離"
   race_first_person_lookat_offset: "比賽注視偏移"
@@ -604,3 +615,11 @@ free_camera:
     * **十字鍵-右：** 下一個目標 *(僅跟隨角色與第一人稱)*
     * **十字鍵-上：** 下一個部位 *(僅跟隨角色)*
     * **十字鍵-下：** 上一個部位 *(僅跟隨角色)*
+
+    ---
+
+    ## 觸控操作（Android）
+    在自由視角設定中啟用**觸控操作**，即可顯示頂部的**自由視角**切換按鈕並啟用觸控手勢：
+    * **單指拖曳：** 環視
+    * **雙指捏合：** 增大 / 減小 FOV
+    * **螢幕方向鍵與上 / 下按鍵：** 移動相機（支援同時拖曳環視與多點觸控長按）

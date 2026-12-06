@@ -1789,7 +1789,7 @@ impl Gui {
                         ui.allocate_space(dpad_btn_size);
                         let res = Self::icon_touch_button(
                             ui,
-                            "\u{f077}",
+                            "\u{e316}",
                             dpad_btn_size,
                             dpad_icon_size,
                             hold.forward,
@@ -1800,7 +1800,7 @@ impl Gui {
                     ui.horizontal(|ui| {
                         let res_left = Self::icon_touch_button(
                             ui,
-                            "\u{f053}",
+                            "\u{e314}",
                             dpad_btn_size,
                             dpad_icon_size,
                             hold.left,
@@ -1809,7 +1809,7 @@ impl Gui {
                         ui.allocate_space(dpad_btn_size);
                         let res_right = Self::icon_touch_button(
                             ui,
-                            "\u{f054}",
+                            "\u{e315}",
                             dpad_btn_size,
                             dpad_icon_size,
                             hold.right,
@@ -1820,7 +1820,7 @@ impl Gui {
                         ui.allocate_space(dpad_btn_size);
                         let res = Self::icon_touch_button(
                             ui,
-                            "\u{f078}",
+                            "\u{e313}",
                             dpad_btn_size,
                             dpad_icon_size,
                             hold.back,
@@ -1841,7 +1841,7 @@ impl Gui {
                 ui.horizontal(|ui| {
                     let res_up = Self::icon_touch_button(
                         ui,
-                        "\u{f148}",
+                        "\u{e5d8}",
                         dpad_btn_size,
                         dpad_icon_size,
                         hold.up,
@@ -1849,7 +1849,7 @@ impl Gui {
                     rects.up = Some(to_rect(res_up.rect));
                     let res_down = Self::icon_touch_button(
                         ui,
-                        "\u{f149}",
+                        "\u{e5db}",
                         dpad_btn_size,
                         dpad_icon_size,
                         hold.down,
@@ -1883,7 +1883,7 @@ impl Gui {
                     ui.horizontal(|ui| {
                         if Self::icon_touch_button(
                             ui,
-                            "\u{f0e2}",
+                            "\u{e5d5}",
                             action_btn_size,
                             action_icon_size,
                             false,
@@ -1892,7 +1892,7 @@ impl Gui {
                         }
                         if Self::icon_touch_button(
                             ui,
-                            "\u{f03d}",
+                            "\u{e04b}",
                             action_btn_size,
                             action_icon_size,
                             false,
@@ -1904,7 +1904,7 @@ impl Gui {
                     ui.vertical(|ui| {
                         if Self::icon_touch_button(
                             ui,
-                            "\u{f0e2}",
+                            "\u{e5d5}",
                             action_btn_size,
                             action_icon_size,
                             false,
@@ -1913,7 +1913,7 @@ impl Gui {
                         }
                         if Self::icon_touch_button(
                             ui,
-                            "\u{f03d}",
+                            "\u{e04b}",
                             action_btn_size,
                             action_icon_size,
                             false,
@@ -1974,7 +1974,7 @@ impl Gui {
                                 }
                                 if Self::icon_touch_button(
                                     ui,
-                                    "\u{f0ec}",
+                                    "\u{e8d4}",
                                     action_btn_size,
                                     action_icon_size,
                                     false,
@@ -1988,7 +1988,7 @@ impl Gui {
                                 if merge_flip_with_targets {
                                     if Self::icon_touch_button(
                                         ui,
-                                        "\u{f0ec}",
+                                        "\u{e8d4}",
                                         action_btn_size,
                                         action_icon_size,
                                         false,
@@ -2000,7 +2000,7 @@ impl Gui {
                                 }
                                 if Self::icon_touch_button(
                                     ui,
-                                    "\u{f053}",
+                                    "\u{e314}",
                                     action_btn_size,
                                     action_icon_size,
                                     false,
@@ -2009,7 +2009,7 @@ impl Gui {
                                 }
                                 if Self::icon_touch_button(
                                     ui,
-                                    "\u{f054}",
+                                    "\u{e315}",
                                     action_btn_size,
                                     action_icon_size,
                                     false,
@@ -2027,7 +2027,7 @@ impl Gui {
                                 }
                                 if Self::icon_touch_button(
                                     ui,
-                                    "\u{f100}",
+                                    "\u{eac3}",
                                     action_btn_size,
                                     action_icon_size,
                                     false,
@@ -2036,7 +2036,7 @@ impl Gui {
                                 }
                                 if Self::icon_touch_button(
                                     ui,
-                                    "\u{f101}",
+                                    "\u{eac9}",
                                     action_btn_size,
                                     action_icon_size,
                                     false,
