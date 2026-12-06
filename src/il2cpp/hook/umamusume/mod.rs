@@ -140,9 +140,13 @@ mod LiveTimelineKeyCameraLookAtData;
 #[cfg(target_os = "windows")]
 mod LiveTimelineKeyMultiCameraPositionData;
 #[cfg(target_os = "windows")]
+mod CameraLookAt;
+#[cfg(target_os = "windows")]
 mod CharacterObject;
 #[cfg(target_os = "windows")]
 mod LiveModelController;
+#[cfg(target_os = "windows")]
+pub mod TransformCanceler;
 #[cfg(target_os = "windows")]
 pub mod ModelController;
 #[cfg(target_os = "windows")]
@@ -342,8 +346,10 @@ pub fn init() {
         LiveTimelineKeyCameraPositionData::init(image);
         LiveTimelineKeyCameraLookAtData::init(image);
         LiveTimelineKeyMultiCameraPositionData::init(image);
+        CameraLookAt::init(image);
         CharacterObject::init(image);
         LiveModelController::init(image);
+        TransformCanceler::init(image);
         ModelController::init(image);
         RaceCameraManager::init(image);
         RaceCameraEventBase::init(image);

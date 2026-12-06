@@ -2,7 +2,7 @@ use std::{
     cell::Cell,
     collections::{HashMap, HashSet},
     ptr::null_mut,
-    sync::{Mutex, atomic::{AtomicBool, Ordering}},
+    sync::{Mutex, atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering}},
     time::Instant,
 };
 
@@ -721,6 +721,8 @@ static STATE: Lazy<Mutex<FreeCameraState>> = Lazy::new(|| Mutex::new(FreeCameraS
 static OVERLAY_MESSAGE: Lazy<Mutex<Option<OverlayMessage>>> = Lazy::new(|| Mutex::new(None));
 static RELOAD_CONFIG_REQUESTED: AtomicBool = AtomicBool::new(false);
 static LIVE_UNSUPPORTED: AtomicBool = AtomicBool::new(false);
+static LIVE_MUSIC_ID: AtomicI32 = AtomicI32::new(0);
+static LIVE_DEBUG_HOOK_MASK: AtomicU32 = AtomicU32::new(0);
 static TOGGLE_LIVE_PAUSE_REQUESTED: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
@@ -758,6 +760,8 @@ pub fn is_enabled() -> bool {
 }
 
 pub fn set_live_music_id(music_id: i32) {
+    LIVE_MUSIC_ID.store(music_id, Ordering::Release);
+    LIVE_DEBUG_HOOK_MASK.store(0, Ordering::Release);
     let unsupported = music_id == UNSUPPORTED_LIVE_MUSIC_ID;
     let was_unsupported = LIVE_UNSUPPORTED.swap(unsupported, Ordering::AcqRel);
 
@@ -778,6 +782,21 @@ pub fn set_live_music_id(music_id: i32) {
         gui::request_notification(gui::NotificationRequest::Custom(
             t!("notification.free_camera_unavailable_live").into_owned(),
         ));
+    }
+}
+
+pub fn live_music_id() -> i32 {
+    LIVE_MUSIC_ID.load(Ordering::Acquire)
+}
+
+pub fn debug_log_live_hook_once(bit: u32, name: &str) {
+    let prev = LIVE_DEBUG_HOOK_MASK.fetch_or(bit, Ordering::AcqRel);
+    if prev & bit == 0 {
+        debug!(
+            "[free_camera] live hook active: {} (music_id={})",
+            name,
+            LIVE_MUSIC_ID.load(Ordering::Acquire)
+        );
     }
 }
 
@@ -1024,6 +1043,8 @@ pub fn set_race_active() {
 pub fn end_scene(scene: CameraScene) {
     if scene == CameraScene::Live {
         LIVE_UNSUPPORTED.store(false, Ordering::Release);
+        LIVE_MUSIC_ID.store(0, Ordering::Release);
+        LIVE_DEBUG_HOOK_MASK.store(0, Ordering::Release);
         TOGGLE_LIVE_PAUSE_REQUESTED.store(false, Ordering::Release);
     }
 
