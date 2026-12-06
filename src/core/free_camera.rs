@@ -33,6 +33,7 @@ use crate::{
             umamusume::{
                 ModelController,
                 RaceHorseManagerBase,
+                RaceResultScene,
                 RaceViewBase,
                 SceneManager
             }
@@ -41,11 +42,6 @@ use crate::{
         types::*,
     }
 };
-
-#[allow(non_snake_case)]
-mod RaceResultScene {
-    pub fn is_active() -> bool { false }
-}
 
 const LOOK_RADIUS: f32 = 5.0;
 const OVERLAY_FADE_IN: f32 = 0.18;

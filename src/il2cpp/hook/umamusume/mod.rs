@@ -168,14 +168,12 @@ mod LiveModelController;
 #[cfg(target_os = "windows")]
 pub mod TransformCanceler;
 pub mod ModelController;
-#[cfg(target_os = "windows")]
-mod RaceCameraManager;
-#[cfg(target_os = "windows")]
+pub mod RaceCameraManager;
 mod RaceCameraEventBase;
 mod RaceModelController;
 pub mod RaceViewBase;
-#[cfg(target_os = "windows")]
 mod RaceEffectManager;
+pub mod RaceResultScene;
 pub mod HorseData;
 pub mod HorseRaceInfo;
 pub mod RaceHorseData;
@@ -377,16 +375,17 @@ pub fn init() {
         CharacterObject::init(image);
         LiveModelController::init(image);
         TransformCanceler::init(image);
-        RaceCameraManager::init(image);
-        RaceCameraEventBase::init(image);
-        RaceEffectManager::init(image);
         HorseRaceInfoReplay::init(image);
         PartsScheduleBookAutoPlayScreen::init(image);
         LandscapeUIManager::init(image);
     }
     ModelController::init(image);
+    RaceCameraManager::init(image);
+    RaceCameraEventBase::init(image);
     RaceModelController::init(image);
     RaceViewBase::init(image);
+    RaceEffectManager::init(image);
+    RaceResultScene::init(image);
     HorseData::init(image);
     HorseRaceInfo::init(image);
     RaceHorseData::init(image);
