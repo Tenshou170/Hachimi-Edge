@@ -551,10 +551,20 @@ impl Updater {
     }
 
     pub fn check_for_updates(self: Arc<Self>, pedantic: bool, silent: bool) {
+        self.check_for_updates_with_options(pedantic, silent, false);
+    }
+
+    /// Runs a non-silent startup/background check that suppresses progress,
+    /// "no updates", skip, and error snackbars, only prompting if an update is found.
+    pub fn check_for_updates_transient(self: Arc<Self>) {
+        self.check_for_updates_with_options(false, false, true);
+    }
+
+    fn check_for_updates_with_options(self: Arc<Self>, pedantic: bool, silent: bool, transient: bool) {
         std::thread::spawn(move || {
-            if let Err(e) = self.check_for_updates_internal(pedantic, pedantic, silent) {
+            if let Err(e) = self.check_for_updates_internal(pedantic, pedantic, silent, transient) {
                 if let Some(mutex) = Gui::instance() {
-                    if !silent {
+                    if !silent && !transient {
                         mutex.lock().unwrap_or_else(|e| e.into_inner()).show_notification(&format!("{}", e));
                     }
                 }
@@ -755,24 +765,26 @@ impl Updater {
         true
     }
 
-    fn check_for_updates_internal(&self, pedantic_main: bool, pedantic_mod: bool, silent: bool) -> Result<(), Error> {
+    fn check_for_updates_internal(&self, pedantic_main: bool, pedantic_mod: bool, silent: bool, transient: bool) -> Result<(), Error> {
+        let quiet = silent || transient;
+
         // Prevent multiple update checks running at the same time
         let Ok(_guard) = self.update_check_mutex.try_lock() else {
             self.queue_check(silent, pedantic_main);
-            self.report_check_skipped(silent, &t!("notification.update_check_skipped_busy"));
+            self.report_check_skipped(quiet, &t!("notification.update_check_skipped_busy"));
             return Ok(());
         };
 
         if self.has_pending_update() || self.has_pending_mod_update() {
             self.queue_check(silent, pedantic_main);
-            self.report_check_skipped(silent, &t!("notification.update_check_skipped_pending"));
+            self.report_check_skipped(quiet, &t!("notification.update_check_skipped_pending"));
             return Ok(());
         }
         self.fresh_install.store(false, atomic::Ordering::Relaxed);
 
         if self.is_downloading.load(atomic::Ordering::Relaxed) {
             self.queue_check(silent, pedantic_main);
-            self.report_check_skipped(silent, &t!("notification.update_check_skipped_downloading"));
+            self.report_check_skipped(quiet, &t!("notification.update_check_skipped_downloading"));
             return Ok(());
         }
 
@@ -810,7 +822,7 @@ impl Updater {
         let config = hachimi.config.load(); // in case repo id was migrated
         let ld_dir_path = resolve_ld_dir(&hachimi, &config);
 
-        if !silent {
+        if !quiet {
             if let Some(mutex) = Gui::instance() {
                 // Non-persistent: auto-dismisses after 4s like all other snackbars.
                 let msg = if pedantic_main {
@@ -874,7 +886,8 @@ impl Updater {
             None
         };
 
-        let mut request = ureq::agent().get(index_url);
+        let agent = ureq::Agent::new_with_config(ureq_config());
+        let mut request = agent.get(index_url);
         if let Some(ref etag) = etag_for_request {
             request = request.header("If-None-Match", etag);
         }
@@ -889,7 +902,7 @@ impl Updater {
                     // index that may still have updates - never exit without
                     // checking it on a normal (non-pedantic) run.
                     let addon_found = self.run_addon_check(pedantic_main, pedantic_mod, silent);
-                    if !silent && !addon_found {
+                    if !quiet && !addon_found {
                         if let Some(mutex) = Gui::instance() {
                             mutex.lock().unwrap_or_else(|e| e.into_inner())
                                 .show_notification(&t!("notification.no_tl_updates"));
@@ -936,7 +949,7 @@ impl Updater {
                 // Same as the Ok(304) arm above: the addon repo has its own index
                 // and must be checked before this run exits.
                 let addon_found = self.run_addon_check(pedantic_main, pedantic_mod, silent);
-                if !silent && !addon_found {
+                if !quiet && !addon_found {
                     if let Some(mutex) = Gui::instance() {
                         mutex.lock().unwrap_or_else(|e| e.into_inner())
                             .show_notification(&t!("notification.no_tl_updates"));
@@ -1144,7 +1157,7 @@ impl Updater {
             // No main TL updates — check for mod/addon updates unless this was a dedicated main pedantic run.
             let mod_updates_found = self.run_addon_check(pedantic_main, pedantic_mod, silent);
 
-            if !mod_updates_found && !silent {
+            if !mod_updates_found && !quiet {
                 if let Some(mutex) = Gui::instance() {
                     let msg = if pedantic_main {
                         t!("notification.nothing_to_repair")

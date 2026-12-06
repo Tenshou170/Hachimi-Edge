@@ -828,18 +828,31 @@ impl Hachimi {
             std::thread::Builder::new()
                 .name("deferred_update_check".into())
                 .spawn(|| {
-                    std::thread::sleep(std::time::Duration::from_secs(3));
                     let hachimi = Hachimi::instance();
+                    // Wait for the GUI to initialize so update dialogs/notifications aren't dropped
+                    // on slower Android/Vulkan startups.
+                    if !hachimi.config.load().disable_gui {
+                        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+                        while crate::core::Gui::instance().is_none() {
+                            if std::time::Instant::now() >= deadline {
+                                warn!("Auto update check skipped: GUI did not initialize in time");
+                                return;
+                            }
+                            std::thread::sleep(std::time::Duration::from_millis(250));
+                        }
+                    }
+
+                    std::thread::sleep(std::time::Duration::from_secs(2));
                     if hachimi.config.load().disable_auto_update_check {
                         return;
                     }
                     // Check for hachimi updates first, then translations
-                    // Don't auto check for tl updates if it's not up to date
+                    // Don't auto check for tl updates if a newer mod version is available
                     hachimi.updater.clone().check_for_updates(true, |new_update| {
                         let hachimi = Hachimi::instance();
                         let config = hachimi.config.load();
                         if !new_update && !config.translator_mode {
-                            hachimi.tl_updater.clone().check_for_updates(false, false);
+                            hachimi.tl_updater.clone().check_for_updates_transient();
                         }
                     });
                 })

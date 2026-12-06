@@ -19,7 +19,10 @@ impl Updater {
         std::thread::spawn(move || {
             match self.check_for_updates_internal(silent) {
                 Ok(v) => callback(v),
-                Err(e) => error!("{}", e)
+                Err(e) => {
+                    error!("{}", e);
+                    callback(false);
+                }
             }
         });
     }
