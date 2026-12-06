@@ -83,6 +83,7 @@ pub struct TweenInOutWithDelay {
     easing: Easing,
 
     started: bool,
+    progress: f32,
     delay_start: Option<Instant>,
 }
 
@@ -94,31 +95,41 @@ impl TweenInOutWithDelay {
             easing,
 
             started: false,
+            progress: 0.0,
             delay_start: None,
         }
     }
 
-    pub fn run(&mut self, ctx: &egui::Context, id: egui::Id) -> Option<f32> {
-        let anim_dir = if let Some(start) = self.delay_start {
-            // Hold animation at peak position until duration passes
-            start.elapsed().as_secs_f32() < self.delay_duration
-        } else {
-            // On animation start, initialize to 0.0. Next calls will start tweening to 1.0
-            let v = self.started;
+    pub fn run(&mut self, ctx: &egui::Context, _id: egui::Id) -> Option<f32> {
+        if !self.started {
+            // Render initial off-screen frame before starting the slide-in so
+            // startup loading stalls don't skip the animation.
             self.started = true;
-            v
-        };
-        let tween_val = ctx.animate_bool_with_time(id, anim_dir, self.tween_time);
-
-        // Switch on delay when animation hits peak (next call makes tween_val < 1.0)
-        if tween_val == 1.0 && self.delay_start.is_none() {
-            self.delay_start = Some(Instant::now());
-        }
-        // Check if everything's done
-        else if tween_val == 0.0 && self.delay_start.is_some() {
-            return None;
+            ctx.request_repaint();
+            return Some(0.0);
         }
 
+        // Clamp per-frame delta so long loading stalls don't jump the tween to completion.
+        let dt = ctx.input(|i| i.unstable_dt).min(0.05);
+        let step = if self.tween_time > 0.0 { dt / self.tween_time } else { 1.0 };
+
+        if let Some(start) = self.delay_start {
+            if start.elapsed().as_secs_f32() >= self.delay_duration {
+                self.progress = (self.progress - step).max(0.0);
+                if self.progress <= 0.0 {
+                    return None;
+                }
+            }
+            ctx.request_repaint();
+        } else {
+            self.progress = (self.progress + step).min(1.0);
+            if self.progress >= 1.0 {
+                self.delay_start = Some(Instant::now());
+            }
+            ctx.request_repaint();
+        }
+
+        let tween_val = self.progress;
         Some(match self.easing {
             //Easing::Linear => tween_val,
             //Easing::InQuad => tween_val * tween_val,
