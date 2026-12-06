@@ -1182,7 +1182,7 @@ impl Gui {
         #[cfg(target_os = "android")]
         let game_view = screen;
 
-        let paused = RaceManagerReplayBase::IsPaused(race_manager);
+        let paused = RaceManagerReplayBase::is_paused();
         // il2cpp-thread-updated cache: calling playback_gated() directly here
         // would race the il2cpp thread (kairusds #249).
         let interactable = !RaceManagerReplayBase::playback_gated_cached();

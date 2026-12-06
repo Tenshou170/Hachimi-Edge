@@ -36,6 +36,7 @@ extern "C" fn RaceHorseManagerBase_Init(this: *mut Il2CppObject, raceInfo: *mut 
 type RaceHorseManagerBase_ReleaseFn = extern "C" fn(this: *mut Il2CppObject);
 extern "C" fn RaceHorseManagerBase_Release(this: *mut Il2CppObject) {
     RACE_ACTIVE.store(false, Ordering::Release);
+    super::RaceManagerReplayBase::clear_cache();
     crate::core::race_director::set_race_finished(true);
     crate::core::race_director::set_gate_open(false);
     // Reset race slider state and input atomics immediately so the end screen is interactive

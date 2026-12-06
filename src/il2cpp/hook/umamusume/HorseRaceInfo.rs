@@ -27,6 +27,10 @@ def_method_wrapper_fn!(get_IsStartDash, GET_ISSTARTDASH_ADDR, bool, this: *mut I
 def_method_wrapper_fn!(IsFinished, ISFINISHED_ADDR, bool, this: *mut Il2CppObject);
 
 pub fn player_horse_index(horse_manager: *mut Il2CppObject, count: usize) -> usize {
+    let race_manager = RaceManager::instance();
+    if race_manager.is_null() || RaceManager::get_RaceInfo(race_manager).is_null() {
+        return 0;
+    }
     let player_idx = RaceHorseManagerBase::GetPlayerHorseIndex(horse_manager);
     if player_idx >= 0 && (player_idx as usize) < count {
         player_idx as usize

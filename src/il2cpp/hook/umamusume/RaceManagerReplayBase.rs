@@ -326,22 +326,38 @@ pub fn playback_gated(race_manager: *mut Il2CppObject) -> bool {
 // crash (il2cpp objects are not thread-safe). The cache is refreshed once per
 // frame from GameSystem::Update (il2cpp thread) and only read elsewhere.
 static PLAYBACK_GATED_CACHE: AtomicBool = AtomicBool::new(false);
+static IS_PAUSED: AtomicBool = AtomicBool::new(false);
+
+pub fn clear_cache() {
+    PLAYBACK_GATED_CACHE.store(false, Ordering::Release);
+    IS_PAUSED.store(false, Ordering::Release);
+}
 
 pub fn refresh_playback_gated_cache() {
     if !RaceHorseManagerBase::is_race_active() {
-        PLAYBACK_GATED_CACHE.store(false, Ordering::Release);
+        clear_cache();
         return;
     }
     let race_manager = RaceManager::instance();
-    PLAYBACK_GATED_CACHE.store(
-        !race_manager.is_null() && playback_gated(race_manager),
-        Ordering::Release
-    );
+    if race_manager.is_null()
+        || RaceManager::get_RaceInfo(race_manager).is_null()
+        || RaceManager::get__horseManager(race_manager).is_null()
+    {
+        clear_cache();
+        return;
+    }
+    IS_PAUSED.store(IsPaused(race_manager), Ordering::Release);
+    PLAYBACK_GATED_CACHE.store(playback_gated(race_manager), Ordering::Release);
 }
 
 /// Thread-safe read of the playback gating state for GUI-thread callers.
 pub fn playback_gated_cached() -> bool {
     PLAYBACK_GATED_CACHE.load(Ordering::Acquire)
+}
+
+/// Thread-safe read of the cached race pause state for GUI-thread callers.
+pub fn is_paused() -> bool {
+    IS_PAUSED.load(Ordering::Acquire)
 }
 
 pub fn toggle_playback() {
@@ -363,6 +379,9 @@ pub fn toggle_playback() {
 
 type RaceManagerReplayBase_OnClickSkipButtonFn = extern "C" fn(this: *mut Il2CppObject);
 extern "C" fn RaceManagerReplayBase_OnClickSkipButton(this: *mut Il2CppObject) {
+    if !this.is_null() && IsPaused(this) {
+        ResumeRace(this);
+    }
     // Also fires when skipping the pre-race intro, not just skip-to-end - only treat it
     // as "race finished" if the gate has already opened.
     if crate::core::race_director::is_gate_open() {
