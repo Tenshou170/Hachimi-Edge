@@ -11,7 +11,7 @@ use jni::{
 };
 
 use crate::{
-    android::utils::{BACK_BUTTON_PRESSED, IS_IME_VISIBLE, get_activity, get_device_api_level, get_screen_dimensions},
+    android::utils::{BACK_BUTTON_PRESSED, IS_IME_VISIBLE, get_activity, get_screen_dimensions},
     core::{free_camera, gui, Error, Gui, Hachimi},
     il2cpp::{
         hook::umamusume::RaceManagerReplayBase,
@@ -66,10 +66,6 @@ static MOUSE_LOOK_POINTER_ID: AtomicI32 = AtomicI32::new(-1);
 static SAVED_POINTER_ICON: LazyLock<Mutex<Option<GlobalRef>>> = LazyLock::new(|| Mutex::new(None));
 
 fn set_pointer_icon_hidden(env: &mut JNIEnv, hidden: bool) -> bool {
-    if get_device_api_level(env.get_native_interface()) < 24 {
-        return false;
-    }
-
     let result = env.with_local_frame(16, |env| -> jni::errors::Result<()> {
         let activity = get_activity(unsafe { env.unsafe_clone() }).ok_or(jni::errors::Error::JavaException)?;
         let window = env.call_method(&activity, "getWindow", "()Landroid/view/Window;", &[])?.l()?;

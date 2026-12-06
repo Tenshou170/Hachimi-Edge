@@ -1,7 +1,7 @@
 use std::{
     ffi::CStr,
     os::raw::{c_char, c_int, c_void},
-    sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering}
+    sync::atomic::{AtomicBool, AtomicUsize, Ordering}
 };
 
 use log::{error, info, warn};
@@ -15,12 +15,6 @@ const LINKER_MODULE: &str = if cfg!(target_pointer_width = "64") {
 } else {
     "linker"
 };
-
-static CACHED_API_LEVEL: AtomicI32 = AtomicI32::new(-1);
-
-pub fn cached_api_level() -> i32 {
-    CACHED_API_LEVEL.load(Ordering::Acquire)
-}
 
 static DLOPEN_HOOKED_ADDR: AtomicUsize = AtomicUsize::new(0);
 
@@ -143,8 +137,10 @@ pub(crate) fn get_page_protection(addr: usize) -> Option<c_int> {
 
 fn init_internal(env: *mut jni::sys::JNIEnv) -> Result<(), Error> {
     let api_level = utils::get_device_api_level(env);
-    CACHED_API_LEVEL.store(api_level, Ordering::Release);
     info!("API level: {}", api_level);
+    if api_level < 31 {
+        warn!("Unsupported Android API level: {} (Android 12 / API 31+ required)", api_level);
+    }
 
     let hachimi = Hachimi::instance();
 
@@ -155,19 +151,11 @@ fn init_internal(env: *mut jni::sys::JNIEnv) -> Result<(), Error> {
     let mut dlopen_hook = dlopen as usize;
     let mut dlopen_name = "dlopen";
 
-    const DO_DLOPEN_V24: &str = "__dl__Z9do_dlopenPKciPK17android_dlextinfoPv";  // A7, A7.1
     const DO_DLOPEN_V26: &str = "__dl__Z9do_dlopenPKciPK17android_dlextinfoPKv"; // A8 or later
     if !force_hook_dlopen {
-        if api_level >= 26 {
-            dlopen_orig = Interceptor::find_symbol_by_name(LINKER_MODULE, DO_DLOPEN_V26)?;
-            dlopen_hook = do_dlopen as _;
-            dlopen_name = DO_DLOPEN_V26;
-        }
-        else if api_level >= 24 {
-            dlopen_orig = Interceptor::find_symbol_by_name(LINKER_MODULE, DO_DLOPEN_V24)?;
-            dlopen_hook = do_dlopen as _;
-            dlopen_name = DO_DLOPEN_V24;
-        }
+        dlopen_orig = Interceptor::find_symbol_by_name(LINKER_MODULE, DO_DLOPEN_V26)?;
+        dlopen_hook = do_dlopen as _;
+        dlopen_name = DO_DLOPEN_V26;
     }
 
     info!("Hooking {} at {:#x}", dlopen_name, dlopen_orig);

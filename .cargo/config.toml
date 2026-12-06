@@ -28,10 +28,10 @@ atest = "test --target aarch64-linux-android --no-run"
 
 [target.aarch64-linux-android]
 # Windows host
-# linker = "ndk/toolchains/llvm/prebuilt/windows-x86_64/bin/aarch64-linux-android24-clang.cmd"
+# linker = "ndk/toolchains/llvm/prebuilt/windows-x86_64/bin/aarch64-linux-android31-clang.cmd"
 
 # Linux host
-linker = "ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang"
+linker = "ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android31-clang"
 
 rustflags = [
     "-C", "target-cpu=generic",
@@ -51,15 +51,15 @@ rustflags = [
 # Note: Requires a symbolic link named 'ndk' in the project root pointing to your Android NDK.
 # Example: ln -s /path/to/android-ndk-r27d ndk
 # Windows host
-# CC_aarch64_linux_android = { value = "ndk/toolchains/llvm/prebuilt/windows-x86_64/bin/aarch64-linux-android24-clang.cmd", relative = true }
-# CXX_aarch64_linux_android = { value = "ndk/toolchains/llvm/prebuilt/windows-x86_64/bin/aarch64-linux-android24-clang++.cmd", relative = true }
+# CC_aarch64_linux_android = { value = "ndk/toolchains/llvm/prebuilt/windows-x86_64/bin/aarch64-linux-android31-clang.cmd", relative = true }
+# CXX_aarch64_linux_android = { value = "ndk/toolchains/llvm/prebuilt/windows-x86_64/bin/aarch64-linux-android31-clang++.cmd", relative = true }
 # AR_aarch64_linux_android = { value = "ndk/toolchains/llvm/prebuilt/windows-x86_64/bin/llvm-ar.exe", relative = true }
 # BINDGEN_EXTRA_CLANG_ARGS = { value = "--sysroot=ndk/toolchains/llvm/prebuilt/windows-x86_64/sysroot", relative = true }
-# CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER = { value = "ndk/toolchains/llvm/prebuilt/windows-x86_64/bin/aarch64-linux-android24-clang.cmd", relative = true }
+# CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER = { value = "ndk/toolchains/llvm/prebuilt/windows-x86_64/bin/aarch64-linux-android31-clang.cmd", relative = true }
 
 # Linux host
-CC_aarch64_linux_android = { value = "ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang", relative = true }
-CXX_aarch64_linux_android = { value = "ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang++", relative = true }
+CC_aarch64_linux_android = { value = "ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android31-clang", relative = true }
+CXX_aarch64_linux_android = { value = "ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android31-clang++", relative = true }
 AR_aarch64_linux_android = { value = "ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar", relative = true }
 BINDGEN_EXTRA_CLANG_ARGS = { value = "--sysroot=ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot", relative = true }
-CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER = { value = "ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang", relative = true }
+CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER = { value = "ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android31-clang", relative = true }
