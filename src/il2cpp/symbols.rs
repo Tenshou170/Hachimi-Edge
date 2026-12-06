@@ -284,6 +284,10 @@ pub fn get_static_field_object_value<T>(field: *mut FieldInfo) -> *mut T {
     value
 }
 
+pub fn set_static_field_object_value<T>(field: *mut FieldInfo, value: *const T) {
+    il2cpp_field_static_set_value(field, unsafe { std::mem::transmute(value) });
+}
+
 pub unsafe fn unbox<T: Copy>(obj: *mut Il2CppObject) -> T {
     *(il2cpp_object_unbox(obj) as *mut T)
 }

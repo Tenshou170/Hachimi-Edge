@@ -178,6 +178,32 @@ macro_rules! def_field_object_accessors {
     };
 }
 
+#[allow(unused_macros)]
+macro_rules! def_static_field_object_accessors {
+    ($get_name:ident, $set_name:ident, $field:ident, $t:ty) => {
+        static mut $field: *mut FieldInfo = 0 as _;
+        pub fn $get_name() -> *mut $t {
+            crate::il2cpp::symbols::get_static_field_object_value(unsafe { $field })
+        }
+
+        pub fn $set_name(value: *mut $t) {
+            crate::il2cpp::symbols::set_static_field_object_value(unsafe { $field }, value)
+        }
+    };
+    (get $get_name:ident, $field:ident, $t:ty) => {
+        static mut $field: *mut FieldInfo = 0 as _;
+        pub fn $get_name() -> *mut $t {
+            crate::il2cpp::symbols::get_static_field_object_value(unsafe { $field })
+        }
+    };
+    (set $set_name:ident, $field:ident, $t:ty) => {
+        static mut $field: *mut FieldInfo = 0 as _;
+        pub fn $set_name(value: *mut $t) {
+            crate::il2cpp::symbols::set_static_field_object_value(unsafe { $field }, value)
+        }
+    };
+}
+
 pub mod mscorlib;
 
 pub mod UnityEngine_CoreModule;

@@ -1,4 +1,4 @@
-use crate::il2cpp::{api::il2cpp_resolve_icall, types::*};
+use crate::il2cpp::{api::il2cpp_resolve_icall, symbols::get_method_addr, types::*};
 
 #[cfg(target_os = "windows")]
 use crate::windows::free_camera::{self, CameraScene};
@@ -15,6 +15,13 @@ impl_addr_wrapper_fn!(set_rect_Injected, SET_RECT_INJECTED_ADDR, (), this: *mut 
 
 static mut RESET_ASPECT_ADDR: usize = 0;
 impl_addr_wrapper_fn!(ResetAspect, RESET_ASPECT_ADDR, (), this: *mut Il2CppObject);
+
+def_method_wrapper_fn!(get_cullingMask, GET_CULLING_MASK_ADDR, i32, this: *mut Il2CppObject);
+def_method_wrapper_fn!(set_cullingMask, SET_CULLING_MASK_ADDR, (), this: *mut Il2CppObject, value: i32);
+def_method_wrapper_fn!(get_depth, GET_DEPTH_ADDR, f32, this: *mut Il2CppObject);
+def_method_wrapper_fn!(get_targetTexture, GET_TARGET_TEXTURE_ADDR, *mut Il2CppObject, this: *mut Il2CppObject);
+def_method_wrapper_fn!(get_clearFlags, GET_CLEAR_FLAGS_ADDR, i32, this: *mut Il2CppObject);
+def_method_wrapper_fn!(get_fieldOfView, GET_FIELD_OF_VIEW_ADDR, f32, this: *mut Il2CppObject);
 
 #[cfg(target_os = "windows")]
 fn should_override_near_clip() -> bool {
@@ -63,11 +70,19 @@ extern "C" fn Camera_get_farClipPlane(this: *mut Il2CppObject) -> f32 {
     get_orig_fn!(Camera_get_farClipPlane, CameraGetFloatFn)(this)
 }
 
-pub fn init(_UnityEngine_CoreModule: *const Il2CppImage) {
+pub fn init(UnityEngine_CoreModule: *const Il2CppImage) {
+    get_class_or_return!(UnityEngine_CoreModule, "UnityEngine", Camera);
+
     unsafe {
         SET_FIELD_OF_VIEW_ADDR = il2cpp_resolve_icall(c"UnityEngine.Camera::set_fieldOfView(System.Single)".as_ptr());
         SET_RECT_INJECTED_ADDR = il2cpp_resolve_icall(c"UnityEngine.Camera::set_rect_Injected(UnityEngine.Rect&)".as_ptr());
         RESET_ASPECT_ADDR = il2cpp_resolve_icall(c"UnityEngine.Camera::ResetAspect()".as_ptr());
+        GET_CULLING_MASK_ADDR = get_method_addr(Camera, c"get_cullingMask", 0);
+        SET_CULLING_MASK_ADDR = get_method_addr(Camera, c"set_cullingMask", 1);
+        GET_DEPTH_ADDR = get_method_addr(Camera, c"get_depth", 0);
+        GET_TARGET_TEXTURE_ADDR = get_method_addr(Camera, c"get_targetTexture", 0);
+        GET_CLEAR_FLAGS_ADDR = get_method_addr(Camera, c"get_clearFlags", 0);
+        GET_FIELD_OF_VIEW_ADDR = get_method_addr(Camera, c"get_fieldOfView", 0);
     }
 
     #[cfg(target_os = "windows")]
