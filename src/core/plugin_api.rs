@@ -27,6 +27,7 @@ pub type HachimiInitV3Fn = extern "C" fn(get_api: HachimiGetApiFn, version: i32)
 pub type GuiMenuCallback = extern "C" fn(userdata: *mut c_void);
 pub type GuiMenuSectionCallback = extern "C" fn(ui: *mut c_void, userdata: *mut c_void);
 pub type GuiUiCallback = extern "C" fn(ui: *mut c_void, userdata: *mut c_void);
+pub type GuiWindowCloseCallback = unsafe extern "C" fn(userdata: *mut c_void);
 
 #[repr(i32)]
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
@@ -847,6 +848,14 @@ unsafe extern "C" fn gui_show_window(
     true
 }
 
+unsafe extern "C" fn gui_window_on_close(
+    id: i32,
+    callback: Option<GuiWindowCloseCallback>,
+) -> bool {
+    gui::set_plugin_window_close_callback(id, callback);
+    true
+}
+
 unsafe extern "C" fn gui_close_window(id: i32) {
     gui::close_plugin_window(id);
 }
@@ -1342,6 +1351,7 @@ pub extern "C" fn hachimi_get_api(name: *const c_char) -> *mut c_void {
         "gui_register_menu_section_with_icon" => gui_register_menu_section_with_icon as *mut c_void,
         "gui_new_window_id" => gui_new_window_id as *mut c_void,
         "gui_show_window" => gui_show_window as *mut c_void,
+        "gui_window_on_close" => gui_window_on_close as *mut c_void,
         "gui_close_window" => gui_close_window as *mut c_void,
         "android_dex_load" => android_dex_load as *mut c_void,
         "android_dex_unload" => android_dex_unload as *mut c_void,

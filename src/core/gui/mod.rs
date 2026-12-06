@@ -342,12 +342,15 @@ static PLUGIN_MENU_ICONS: Lazy<Mutex<HashMap<String, PluginMenuIcon>>> =
 static PLUGIN_NOTIFICATIONS: Lazy<Mutex<Vec<String>>> = Lazy::new(|| Mutex::new(Vec::new()));
 static PLUGIN_WINDOWS_TO_SHOW: Lazy<Mutex<Vec<PluginWindow>>> = Lazy::new(|| Mutex::new(Vec::new()));
 static PLUGIN_WINDOWS_TO_CLOSE: Lazy<Mutex<Vec<i32>>> = Lazy::new(|| Mutex::new(Vec::new()));
+static PLUGIN_WINDOW_CLOSE_CALLBACKS: Lazy<Mutex<HashMap<i32, Option<PluginWindowCloseCallback>>>> =
+    Lazy::new(|| Mutex::new(HashMap::new()));
 
 static LIVE_SLIDER_CACHE: Lazy<Mutex<Option<LiveSliderCache>>> = Lazy::new(|| Mutex::new(None));
 
 pub type PluginMenuCallback = extern "C" fn(userdata: *mut c_void);
 pub type PluginMenuSectionCallback = extern "C" fn(ui: *mut c_void, userdata: *mut c_void);
 pub type PluginWindowCallback = unsafe extern "C" fn(ui: *mut c_void, userdata: *mut c_void);
+pub type PluginWindowCloseCallback = unsafe extern "C" fn(userdata: *mut c_void);
 
 unsafe impl Send for PluginWindow {}
 unsafe impl Sync for PluginWindow {}
@@ -2787,6 +2790,8 @@ impl Gui {
         for AppWindow in new_windows {
             self.show_window(Box::new(AppWindow));
         }
+
+        apply_plugin_window_close_callbacks(&mut self.windows);
     }
 
     fn run_windows(&mut self) {

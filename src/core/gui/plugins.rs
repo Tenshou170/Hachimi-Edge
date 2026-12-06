@@ -10,7 +10,20 @@ pub struct PluginWindow {
     pub title: String,
     pub contents_callback: Option<PluginWindowCallback>,
     pub bottom_callback: Option<PluginWindowCallback>,
+    pub close_callback: Option<PluginWindowCloseCallback>,
     pub userdata: usize,
+}
+
+impl Drop for PluginWindow {
+    fn drop(&mut self) {
+        if let Some(callback) = self.close_callback.take() {
+            if panic::catch_unwind(AssertUnwindSafe(|| unsafe {
+                callback(self.userdata as *mut c_void);
+            })).is_err() {
+                error!("plugin window close callback panicked");
+            }
+        }
+    }
 }
 
 
@@ -48,6 +61,10 @@ impl AppWindow for PluginWindow {
     }
 
     fn plugin_window_id(&self) -> Option<i32> { Some(self.id) }
+
+    fn set_plugin_window_close_callback(&mut self, callback: Option<PluginWindowCloseCallback>) {
+        self.close_callback = callback;
+    }
 }
 
 
@@ -187,15 +204,66 @@ pub fn show_plugin_window(
     bottom_callback: Option<PluginWindowCallback>,
     userdata: usize,
 ) {
+    let close_callback = PLUGIN_WINDOW_CLOSE_CALLBACKS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(&id)
+        .flatten();
     let window = PluginWindow {
         id,
         title,
         contents_callback,
         bottom_callback,
+        close_callback,
         userdata,
     };
 
-    PLUGIN_WINDOWS_TO_SHOW.lock().unwrap().push(window);
+    PLUGIN_WINDOWS_TO_SHOW
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push(window);
+}
+
+pub fn set_plugin_window_close_callback(id: i32, callback: Option<PluginWindowCloseCallback>) {
+    let updated_pending = {
+        let mut pending = PLUGIN_WINDOWS_TO_SHOW
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some(window) = pending.iter_mut().rev().find(|w| w.id == id) {
+            window.close_callback = callback;
+            true
+        } else {
+            false
+        }
+    };
+
+    let mut callbacks = PLUGIN_WINDOW_CLOSE_CALLBACKS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if updated_pending {
+        callbacks.remove(&id);
+    } else {
+        callbacks.insert(id, callback);
+    }
+}
+
+pub fn apply_plugin_window_close_callbacks(windows: &mut [Box<dyn AppWindow + Send + Sync>]) {
+    let mut callbacks = PLUGIN_WINDOW_CLOSE_CALLBACKS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if callbacks.is_empty() {
+        return;
+    }
+
+    for window in windows.iter_mut() {
+        if let Some(id) = window.plugin_window_id() {
+            if let Some(callback) = callbacks.remove(&id) {
+                window.set_plugin_window_close_callback(callback);
+            }
+        }
+    }
+
+    callbacks.retain(|_, cb| cb.is_some());
 }
 
 pub fn close_plugin_window(id: i32) {
