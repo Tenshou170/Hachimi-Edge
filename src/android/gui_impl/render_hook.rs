@@ -65,83 +65,81 @@ extern "C" fn eglSwapBuffers(display: EGLDisplay, surface: EGLSurface) -> EGLBoo
         return orig_fn(display, surface);
     }
 
-    let mut gui = Gui::instance_or_init("android.menu_open_key").lock().unwrap();
-    // Big fat state destroyer, initialize it as soon as possible
-    let painter = match init_painter(current_context) {
-        Ok(v) => v,
-        Err(e) => {
-            error!("{}", e);
-            info!("Unhooking eglSwapBuffers (deferred)");
+    let unhook = {
+        let mut gui = Gui::instance_or_init("android.menu_open_key")
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        // Big fat state destroyer, initialize it as soon as possible
+        match init_painter(current_context) {
+            Ok(painter) => {
+                // Skip if it's still too early or nothing to draw
+                if gui.start_time.elapsed().as_secs_f32() >= 1.0 && !gui.is_empty() {
+                    // these queries are actually relatively fast
+                    let mut width = 0;
+                    let mut height = 0;
+                    eglQuerySurface(display, surface, EGL_WIDTH, &mut width);
+                    eglQuerySurface(display, surface, EGL_HEIGHT, &mut height);
 
-            let res = orig_fn(display, surface);
-            crate::core::hook_utils::defer_unhook(eglSwapBuffers as usize);
-            return res;
+                    gui.set_screen_size(width, height);
+                    let output = gui.run();
+
+                    let clipped_primitives = gui.context.tessellate(output.shapes, output.pixels_per_point);
+                    if !clipped_primitives.is_empty() || !output.textures_delta.is_empty() {
+                        let dimensions: [u32; 2] = [width as u32, height as u32];
+
+                        // Backup state
+                        let gl = painter.gl().clone();
+                        let prev_vbo = get_binding_parameter(&gl, glow::ARRAY_BUFFER_BINDING, glow::NativeBuffer);
+                        let prev_vao = get_binding_parameter(&gl, glow::VERTEX_ARRAY_BINDING, glow::NativeVertexArray);
+                        let prev_enable_scissor_test = unsafe { gl.is_enabled(glow::SCISSOR_TEST) };
+                        let prev_enable_cull_face = unsafe { gl.is_enabled(glow::CULL_FACE) };
+                        let prev_enable_depth_test = unsafe { gl.is_enabled(glow::DEPTH_TEST) };
+                        let prev_enable_blend = unsafe { gl.is_enabled(glow::BLEND) };
+                        let prev_blend_equation_rgb = unsafe { gl.get_parameter_i32(glow::BLEND_EQUATION_RGB) as _ };
+                        let prev_blend_equation_alpha = unsafe { gl.get_parameter_i32(glow::BLEND_EQUATION_ALPHA) as _ };
+                        let prev_blend_src_rgb = unsafe { gl.get_parameter_i32(glow::BLEND_SRC_RGB) as _ };
+                        let prev_blend_dst_rgb = unsafe { gl.get_parameter_i32(glow::BLEND_DST_RGB) as _ };
+                        let prev_blend_src_alpha = unsafe { gl.get_parameter_i32(glow::BLEND_SRC_ALPHA) as _ };
+                        let prev_blend_dst_alpha = unsafe { gl.get_parameter_i32(glow::BLEND_DST_ALPHA) as _ };
+                        let prev_program = get_binding_parameter(&gl, glow::CURRENT_PROGRAM, glow::NativeProgram);
+                        let prev_texture = get_binding_parameter(&gl, glow::TEXTURE_BINDING_2D, glow::NativeTexture);
+                        let prev_active_texture = unsafe { gl.get_parameter_i32(glow::ACTIVE_TEXTURE) as _ };
+
+                        painter.paint_and_update_textures(dimensions, output.pixels_per_point, &clipped_primitives, &output.textures_delta);
+
+                        // Restore state
+                        unsafe {
+                            gl.bind_buffer(glow::ARRAY_BUFFER, prev_vbo);
+                            gl.bind_vertex_array(prev_vao);
+                            if prev_enable_scissor_test { gl.enable(glow::SCISSOR_TEST) } else { gl.disable(glow::SCISSOR_TEST) }
+                            if prev_enable_cull_face    { gl.enable(glow::CULL_FACE) }    else { gl.disable(glow::CULL_FACE) }
+                            if prev_enable_depth_test   { gl.enable(glow::DEPTH_TEST) }   else { gl.disable(glow::DEPTH_TEST) }
+                            if prev_enable_blend        { gl.enable(glow::BLEND) }        else { gl.disable(glow::BLEND) }
+                            gl.blend_equation_separate(prev_blend_equation_rgb, prev_blend_equation_alpha);
+                            gl.blend_func_separate(prev_blend_src_rgb, prev_blend_dst_rgb, prev_blend_src_alpha, prev_blend_dst_alpha);
+                            if prev_program.is_none() || gl.is_program(prev_program.unwrap()) {
+                                gl.use_program(prev_program);
+                            }
+                            gl.bind_texture(glow::TEXTURE_2D, prev_texture);
+                            gl.active_texture(prev_active_texture);
+                        }
+                    }
+                }
+                false
+            }
+            Err(e) => {
+                error!("{}", e);
+                info!("Unhooking eglSwapBuffers (deferred)");
+                true
+            }
         }
     };
 
-    // Skip if it's still too early
-    if gui.start_time.elapsed().as_secs_f32() < 1.0 {
-        return orig_fn(display, surface);
+    let res = orig_fn(display, surface);
+    if unhook {
+        crate::core::hook_utils::defer_unhook(eglSwapBuffers as usize);
     }
-
-    // these queries are actually relatively fast
-    let mut width = 0;
-    let mut height = 0;
-    eglQuerySurface(display, surface, EGL_WIDTH, &mut width);
-    eglQuerySurface(display, surface, EGL_HEIGHT, &mut height);
-
-    if gui.is_empty() {
-        return orig_fn(display, surface);
-    }
-
-    gui.set_screen_size(width, height);
-    let output = gui.run();
-
-    let clipped_primitives = gui.context.tessellate(output.shapes, output.pixels_per_point);
-    if clipped_primitives.is_empty() && output.textures_delta.is_empty() {
-        return orig_fn(display, surface);
-    }
-
-    let dimensions: [u32; 2] = [width as u32, height as u32];
-
-    // Backup state
-    let gl = painter.gl().clone();
-    let prev_vbo = get_binding_parameter(&gl, glow::ARRAY_BUFFER_BINDING, glow::NativeBuffer);
-    let prev_vao = get_binding_parameter(&gl, glow::VERTEX_ARRAY_BINDING, glow::NativeVertexArray);
-    let prev_enable_scissor_test = unsafe { gl.is_enabled(glow::SCISSOR_TEST) };
-    let prev_enable_cull_face = unsafe { gl.is_enabled(glow::CULL_FACE) };
-    let prev_enable_depth_test = unsafe { gl.is_enabled(glow::DEPTH_TEST) };
-    let prev_enable_blend = unsafe { gl.is_enabled(glow::BLEND) };
-    let prev_blend_equation_rgb = unsafe { gl.get_parameter_i32(glow::BLEND_EQUATION_RGB) as _ };
-    let prev_blend_equation_alpha = unsafe { gl.get_parameter_i32(glow::BLEND_EQUATION_ALPHA) as _ };
-    let prev_blend_src_rgb = unsafe { gl.get_parameter_i32(glow::BLEND_SRC_RGB) as _ };
-    let prev_blend_dst_rgb = unsafe { gl.get_parameter_i32(glow::BLEND_DST_RGB) as _ };
-    let prev_blend_src_alpha = unsafe { gl.get_parameter_i32(glow::BLEND_SRC_ALPHA) as _ };
-    let prev_blend_dst_alpha = unsafe { gl.get_parameter_i32(glow::BLEND_DST_ALPHA) as _ };
-    let prev_program = get_binding_parameter(&gl, glow::CURRENT_PROGRAM, glow::NativeProgram);
-    let prev_texture = get_binding_parameter(&gl, glow::TEXTURE_BINDING_2D, glow::NativeTexture);
-    let prev_active_texture = unsafe { gl.get_parameter_i32(glow::ACTIVE_TEXTURE) as _ };
-
-    painter.paint_and_update_textures(dimensions, output.pixels_per_point, &clipped_primitives, &output.textures_delta);
-
-    // Restore state
-    unsafe {
-        gl.bind_buffer(glow::ARRAY_BUFFER, prev_vbo);
-        gl.bind_vertex_array(prev_vao);
-        if prev_enable_scissor_test { gl.enable(glow::SCISSOR_TEST) } else { gl.disable(glow::SCISSOR_TEST) }
-        if prev_enable_cull_face    { gl.enable(glow::CULL_FACE) }    else { gl.disable(glow::CULL_FACE) }
-        if prev_enable_depth_test   { gl.enable(glow::DEPTH_TEST) }   else { gl.disable(glow::DEPTH_TEST) }
-        if prev_enable_blend        { gl.enable(glow::BLEND) }        else { gl.disable(glow::BLEND) }
-        gl.blend_equation_separate(prev_blend_equation_rgb, prev_blend_equation_alpha);
-        gl.blend_func_separate(prev_blend_src_rgb, prev_blend_dst_rgb, prev_blend_src_alpha, prev_blend_dst_alpha);
-        if prev_program.is_none() || gl.is_program(prev_program.unwrap()) {
-            gl.use_program(prev_program);
-        }
-        gl.bind_texture(glow::TEXTURE_2D, prev_texture);
-        gl.active_texture(prev_active_texture);
-    }
-
-    orig_fn(display, surface)
+    res
 }
 
 static LAST_EGL_CONTEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
