@@ -1,24 +1,19 @@
 use crate::{
     core::{hachimi::UITextConfig, game::Region, Hachimi},
     il2cpp::{
-        ext::{Il2CppObjectExt, StringExt},
+        ext::StringExt,
         hook::{
-            UnityEngine_CoreModule::{Behaviour, Component, GameObject, Object, RectTransform},
-            UnityEngine_UI::ContentSizeFitter,
+            UnityEngine_CoreModule::{Component, GameObject, RectTransform},
             UnityEngine_UI::Text as UIText,
         },
         symbols::{get_field_from_name, get_field_object_value, get_method_addr},
-        types::*
+        types::*,
+        utils::{apply_position_offset, apply_text_params},
     }
 };
 
 use super::{GachaExecutableUnit, PartsHorizontalTextSet};
-use std::collections::HashMap;
-use std::sync::Mutex;
 use std::ptr::null_mut;
-use once_cell::sync::Lazy;
-
-static ORIGINAL_POSITIONS: Lazy<Mutex<HashMap<i32, Vector2_t>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 
 static mut DAILY_TEXT_SET_FIELD: *mut FieldInfo = null_mut();
 static mut DRAW_COUNT_TEXT_SET_FIELD: *mut FieldInfo = null_mut();
@@ -310,50 +305,7 @@ fn apply_text_configuration(
         wipe_other_labels(main_label, daily_set);
     }
 
-    // apply font size
-    if let Some(font_size) = config.font_size {
-        UIText::set_fontSize(main_label, font_size);
-    }
-
-    if let Some(line_spacing) = config.line_spacing {
-        UIText::set_lineSpacing(main_label, line_spacing);
-    }
-
-    if let Some(horizontal_overflow) = config.horizontal_overflow {
-        UIText::set_horizontalOverflow(main_label, horizontal_overflow);
-    }
-
-    if let Some(vertical_overflow) = config.vertical_overflow {
-        UIText::set_verticalOverflow(main_label, vertical_overflow);
-    }
-
-    if let Some(best_fit) = config.best_fit {
-        UIText::set_resizeTextForBestFit(main_label, best_fit);
-    }
-
-    if let Some(min_size) = config.min_size {
-        UIText::set_resizeTextMinSize(main_label, min_size);
-    }
-
-    if let Some(max_size) = config.max_size {
-        UIText::set_resizeTextMaxSize(main_label, max_size);
-    }
-
-    if let Some(text_anchor) = config.text_anchor {
-        if (0..=8).contains(&text_anchor) {
-            UIText::set_alignment(main_label, unsafe { std::mem::transmute(text_anchor) });
-        }
-    }
-
-    if let Some(enabled) = config.content_size_fitter {
-        let go = Component::get_gameObject(main_label);
-        if !go.is_null() && Object::op_Implicit(go) {
-            let fitter = GameObject::GetComponent(go, ContentSizeFitter::type_object());
-            if !fitter.is_null() && Object::op_Implicit(fitter) {
-                Behaviour::set_enabled(fitter, enabled);
-            }
-        }
-    }
+    apply_text_params(main_label, config);
 }
 
 fn wipe_other_labels(main_label: *mut Il2CppObject, set: *mut Il2CppObject) {
@@ -385,146 +337,10 @@ fn apply_position_offsets(
     config: &UITextConfig
 ) {
     if !text_set.is_null() {
-        apply_rect_offset(text_set, config);
+        apply_position_offset(text_set, config, 0);
     }
     if !daily_set.is_null() {
-        apply_rect_offset(daily_set, config);
-    }
-}
-
-fn apply_rect_offset(obj: *mut Il2CppObject, config: &UITextConfig) {
-    if obj.is_null() || !Object::op_Implicit(obj) { return; }
-
-    let offset_x = config.position_offset_x;
-    let offset_y = config.position_offset_y;
-
-    let has_rect_overrides = config.sizedelta_x.is_some()
-        || config.sizedelta_y.is_some()
-        || config.pivot_x.is_some()
-        || config.pivot_y.is_some()
-        || config.anchor_min_x.is_some()
-        || config.anchor_min_y.is_some()
-        || config.anchor_max_x.is_some()
-        || config.anchor_max_y.is_some()
-        || config.offset_min_x.is_some()
-        || config.offset_min_y.is_some()
-        || config.offset_max_x.is_some()
-        || config.offset_max_y.is_some()
-        || config.anchored_position_x.is_some()
-        || config.anchored_position_y.is_some()
-        || offset_x.is_some()
-        || offset_y.is_some();
-
-    if !has_rect_overrides { return; }
-
-    let Some(rect_transform) = get_rect_transform(obj) else { return; };
-    if rect_transform.is_null() || !Object::op_Implicit(rect_transform) { return; }
-
-    if config.sizedelta_x.is_some() || config.sizedelta_y.is_some() {
-        let mut size_delta = RectTransform::get_sizeDelta(rect_transform);
-        if let Some(x) = config.sizedelta_x { size_delta.x = x; }
-        if let Some(y) = config.sizedelta_y { size_delta.y = y; }
-        RectTransform::set_sizeDelta(rect_transform, size_delta);
-    }
-
-    if config.pivot_x.is_some() || config.pivot_y.is_some() {
-        let mut pivot = RectTransform::get_pivot(rect_transform);
-        if let Some(x) = config.pivot_x { pivot.x = x; }
-        if let Some(y) = config.pivot_y { pivot.y = y; }
-        RectTransform::set_pivot(rect_transform, pivot);
-    }
-
-    if config.anchor_min_x.is_some() || config.anchor_min_y.is_some() {
-        let mut anchor_min = RectTransform::get_anchorMin(rect_transform);
-        if let Some(x) = config.anchor_min_x { anchor_min.x = x; }
-        if let Some(y) = config.anchor_min_y { anchor_min.y = y; }
-        RectTransform::set_anchorMin(rect_transform, anchor_min);
-    }
-
-    if config.anchor_max_x.is_some() || config.anchor_max_y.is_some() {
-        let mut anchor_max = RectTransform::get_anchorMax(rect_transform);
-        if let Some(x) = config.anchor_max_x { anchor_max.x = x; }
-        if let Some(y) = config.anchor_max_y { anchor_max.y = y; }
-        RectTransform::set_anchorMax(rect_transform, anchor_max);
-    }
-
-    if config.offset_min_x.is_some() || config.offset_min_y.is_some() {
-        let mut offset_min = RectTransform::get_offsetMin(rect_transform);
-        if let Some(x) = config.offset_min_x { offset_min.x = x; }
-        if let Some(y) = config.offset_min_y { offset_min.y = y; }
-        RectTransform::set_offsetMin(rect_transform, offset_min);
-    }
-
-    if config.offset_max_x.is_some() || config.offset_max_y.is_some() {
-        let mut offset_max = RectTransform::get_offsetMax(rect_transform);
-        if let Some(x) = config.offset_max_x { offset_max.x = x; }
-        if let Some(y) = config.offset_max_y { offset_max.y = y; }
-        RectTransform::set_offsetMax(rect_transform, offset_max);
-    }
-
-    if config.anchored_position_x.is_some()
-        || config.anchored_position_y.is_some()
-        || offset_x.is_some()
-        || offset_y.is_some()
-    {
-        let current_pos = RectTransform::get_anchoredPosition(rect_transform);
-
-        let (base_x, base_y) = get_or_store_original_position(rect_transform, current_pos.x, current_pos.y);
-        let target_pos = Vector2_t {
-            x: config.anchored_position_x.unwrap_or(base_x) + offset_x.unwrap_or(0.0),
-            y: config.anchored_position_y.unwrap_or(base_y) + offset_y.unwrap_or(0.0),
-        };
-        RectTransform::set_anchoredPosition(rect_transform, target_pos);
-    }
-}
-
-fn get_or_store_original_position(
-    rect_transform: *mut Il2CppObject,
-    current_x: f32,
-    current_y: f32,
-) -> (f32, f32) {
-    let Ok(mut map) = ORIGINAL_POSITIONS.lock() else {
-        return (current_x, current_y);
-    };
-
-    let base_pos = map.entry(Object::get_instanceID(rect_transform)).or_insert(Vector2_t {
-        x: current_x,
-        y: current_y,
-    });
-    (base_pos.x, base_pos.y)
-}
-
-fn get_rect_transform(obj: *mut Il2CppObject) -> Option<*mut Il2CppObject> {
-    use crate::il2cpp::hook::UnityEngine_CoreModule::{Component, GameObject, RectTransform};
-
-    let go = Component::get_gameObject(obj);
-    if go.is_null() { return None; }
-
-    let rt_type = RectTransform::type_object();
-    if rt_type.is_null() { return None; }
-
-    // try GetComponent first
-    let rect_transform = unsafe {
-        let get_component_addr = get_method_addr((*go).klass(), c"GetComponent", 1);
-        if get_component_addr != 0 {
-            type GetComponentFn = extern "C" fn(*mut Il2CppObject, *mut Il2CppObject) -> *mut Il2CppObject;
-            let get_component: GetComponentFn = std::mem::transmute(get_component_addr);
-            get_component(go, rt_type)
-        } else {
-            null_mut()
-        }
-    };
-
-    // fallback to GetComponentInChildren
-    if rect_transform.is_null() {
-        let rect_transform = GameObject::GetComponentInChildren(go, rt_type, true);
-        if rect_transform.is_null() {
-            None
-        } else {
-            Some(rect_transform)
-        }
-    } else {
-        Some(rect_transform)
+        apply_position_offset(daily_set, config, 0);
     }
 }
 

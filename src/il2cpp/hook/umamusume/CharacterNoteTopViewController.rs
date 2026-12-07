@@ -9,21 +9,11 @@ use crate::{
         },
         symbols::get_method_addr,
         types::*,
+        utils::{apply_position_offset, apply_text_config, get_rect_transform},
     },
 };
 
 use super::{ButtonCommon, CharacterNoteTopView, TextCommon, ViewControllerBase};
-use std::collections::HashMap;
-use std::sync::Mutex;
-use once_cell::sync::Lazy;
-
-#[derive(Clone, Copy)]
-struct StoredPosition {
-    base: Vector2_t,
-    applied: Vector2_t,
-}
-
-static ORIGINAL_POSITIONS: Lazy<Mutex<HashMap<i32, StoredPosition>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 
 type InitializeViewFn = extern "C" fn(this: *mut Il2CppObject) -> *mut Il2CppObject;
 extern "C" fn InitializeView(this: *mut Il2CppObject) -> *mut Il2CppObject {
@@ -32,18 +22,33 @@ extern "C" fn InitializeView(this: *mut Il2CppObject) -> *mut Il2CppObject {
 
     if let Some(config) = config.character_note_top_gallery_button.as_ref() {
         let gallery_button = CharacterNoteTopView::get_ButtonGallery(view);
-        apply_gallery_button_config(gallery_button, config);
+        apply_gallery_button_config(
+            gallery_button,
+            config,
+            Vector2_t { x: 240.0, y: 110.0 },
+            Vector2_t { x: -41.0, y: 1.6 },
+        );
     }
 
     if let Some(config) = config.character_note_top_talk_gallery_button.as_ref() {
         let talk_gallery_button = CharacterNoteTopView::get_ButtonTalkGallery(view);
-        apply_gallery_button_config(talk_gallery_button, config);
+        apply_gallery_button_config(
+            talk_gallery_button,
+            config,
+            Vector2_t { x: 210.0, y: 110.0 },
+            Vector2_t { x: -10.0, y: 1.6 },
+        );
     }
 
     get_orig_fn!(InitializeView, InitializeViewFn)(this)
 }
 
-fn apply_gallery_button_config(button: *mut Il2CppObject, config: &UITextConfig) {
+fn apply_gallery_button_config(
+    button: *mut Il2CppObject,
+    config: &UITextConfig,
+    default_size_delta: Vector2_t,
+    default_anchored_pos: Vector2_t,
+) {
     if button.is_null() || !Object::op_Implicit(button) {
         return;
     }
@@ -52,16 +57,20 @@ fn apply_gallery_button_config(button: *mut Il2CppObject, config: &UITextConfig)
         return;
     }
 
-    if let Some(text) = config.text.as_ref() {
+    if config.text.is_some() {
         let game_object = Component::get_gameObject(button);
         if !game_object.is_null() && Object::op_Implicit(game_object) {
             let text_objects = GameObject::GetComponentsInChildren(game_object, TextCommon::type_object(), true);
 
             if !text_objects.this.is_null() {
                 let empty_str = "".to_il2cpp_string();
-                for text_object in unsafe { text_objects.as_slice().iter() } {
-                    if !text_object.is_null() && Object::op_Implicit(*text_object) && *text_object != target_text {
-                        Text::set_text(*text_object, empty_str);
+                for &mut text_object in unsafe { text_objects.as_slice() } {
+                    if !text_object.is_null() && Object::op_Implicit(text_object) && text_object != target_text {
+                        Text::set_text(text_object, empty_str);
+                        let go = Component::get_gameObject(text_object);
+                        if !go.is_null() && Object::op_Implicit(go) {
+                            GameObject::SetActive(go, false);
+                        }
                     }
                 }
             }
@@ -69,51 +78,21 @@ fn apply_gallery_button_config(button: *mut Il2CppObject, config: &UITextConfig)
 
         Text::set_horizontalOverflow(target_text, 1);
         Text::set_alignment(target_text, TextAnchor::UpperLeft);
-        Text::set_text(target_text, text.to_il2cpp_string());
     }
 
-    if let Some(font_size) = config.font_size {
-        Text::set_fontSize(target_text, font_size);
-    }
+    Text::set_lineSpacing(target_text, 0.6);
+    apply_text_config(target_text, config, 0);
 
-    if let Some(line_spacing) = config.line_spacing {
-        Text::set_lineSpacing(target_text, line_spacing);
-    }
-    
-    // Apply position offset
-    if config.position_offset_x.is_some() || config.position_offset_y.is_some() {
-        let rect_transform = Component::get_transform(target_text);
-        if !rect_transform.is_null() && Object::op_Implicit(rect_transform) {
-            let instance_id = Object::get_instanceID(rect_transform);
-            let current_pos = RectTransform::get_anchoredPosition(rect_transform);
-
-            let mut map = ORIGINAL_POSITIONS.lock().unwrap();
-            let base_pos = match map.get(&instance_id) {
-                Some(stored) => {
-                    if (current_pos.x - stored.applied.x).abs() < 0.1 && (current_pos.y - stored.applied.y).abs() < 0.1 {
-                        stored.base
-                    } else {
-                        current_pos
-                    }
-                }
-                None => current_pos,
-            };
-
-            let target_x = config.position_offset_x.map(|ox| base_pos.x + ox).unwrap_or(base_pos.x);
-            let target_y = config.position_offset_y.map(|oy| base_pos.y + oy).unwrap_or(base_pos.y);
-            let target_pos = Vector2_t { x: target_x, y: target_y };
-
-            map.insert(instance_id, StoredPosition {
-                base: base_pos,
-                applied: target_pos,
-            });
-            drop(map);
-
-            if (current_pos.x - target_pos.x).abs() >= 0.01 || (current_pos.y - target_pos.y).abs() >= 0.01 {
-                RectTransform::set_anchoredPosition(rect_transform, target_pos);
-            }
+    if let Some(rt) = get_rect_transform(target_text) {
+        if config.sizedelta_x.is_none() && config.sizedelta_y.is_none() {
+            RectTransform::set_sizeDelta(rt, default_size_delta);
+        }
+        if config.anchored_position_x.is_none() && config.anchored_position_y.is_none() {
+            RectTransform::set_anchoredPosition(rt, default_anchored_pos);
         }
     }
+
+    apply_position_offset(target_text, config, 0);
 }
 
 pub fn init(umamusume: *const Il2CppImage) {
