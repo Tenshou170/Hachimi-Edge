@@ -37,24 +37,6 @@ struct StoredPosition {
 }
 static ORIGINAL_POSITIONS: Lazy<Mutex<HashMap<i32, StoredPosition>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 
-#[derive(Clone)]
-enum ActionTarget {
-    Direct(*mut Il2CppObject),
-    Sibling { anchor: *mut Il2CppObject, name: String },
-}
-
-struct PendingAction {
-    target: ActionTarget,
-    properties: CommonOverrides,
-}
-unsafe impl Send for PendingAction {}
-
-struct PendingOffset {
-    actions: Vec<PendingAction>,
-}
-unsafe impl Send for PendingOffset {}
-static PENDING_OFFSETS: Lazy<Mutex<Vec<PendingOffset>>> = Lazy::new(|| Mutex::new(Vec::new()));
-
 pub unsafe fn mark_as_system_text_component(this: *mut Il2CppObject) {
     if this.is_null() { return; }
     let id = Object::get_instanceID(this);
@@ -66,6 +48,25 @@ pub unsafe fn mark_as_system_text_component(this: *mut Il2CppObject) {
             SYSTEM_TEXT_COMPONENTS.write().unwrap().insert(go_id);
         }
     }
+}
+
+pub fn should_auto_narrow(obj: *mut Il2CppObject) -> bool {
+    if obj.is_null() {
+        return false;
+    }
+    let text_settings = Hachimi::instance().localized_data.load().text_settings.load();
+    if !text_settings.auto_narrow && text_settings.text_properties_overrides.is_empty() {
+        return false;
+    }
+    if !text_settings.text_properties_overrides.is_empty() {
+        let path = get_hierarchy_path(obj);
+        if let Some(props) = find_text_property_override(&text_settings.text_properties_overrides, &path) {
+            if let Some(auto_narrow) = props.common.auto_narrow {
+                return auto_narrow;
+            }
+        }
+    }
+    text_settings.auto_narrow
 }
 
 fn find_text_property_override<'a>(
@@ -197,7 +198,11 @@ extern "C" fn PopulateWithErrors(
             let common = &props.common;
             if let Some(fs) = common.font_size { settings.fontSize = fs; }
             if let Some(ls) = common.line_spacing { settings.lineSpacing = ls; }
-            if let Some(ho) = common.horizontal_overflow { settings.horizontalOverflow = ho; }
+            if let Some(ho) = common.horizontal_overflow {
+                settings.horizontalOverflow = ho;
+            } else if common.auto_narrow == Some(true) && !settings.resizeTextForBestFit && settings.verticalOverflow != 1 {
+                settings.horizontalOverflow = 1;
+            }
             if let Some(vo) = common.vertical_overflow { settings.verticalOverflow = vo; }
             if let Some(bf) = common.best_fit { settings.resizeTextForBestFit = bf; }
             if let Some(min) = common.min_size { settings.resizeTextMinSize = min; }
@@ -219,7 +224,26 @@ extern "C" fn PopulateWithErrors(
             if common.has_transform_overrides()
                 || props.sibling_name.is_some() || props.siblings.as_ref().map(|s: &Vec<SiblingOverride>| !s.is_empty()).unwrap_or(false)
             {
-                queue_position_offset(context, this, props);
+                apply_position_offsets(context, this, props);
+
+                // settings were built from the RectTransform before this hook ran; re-sync what the overrides changed
+                if !context.is_null() {
+                    let transform = unsafe { (*context).transform() };
+                    if !transform.is_null()
+                        && unsafe { il2cpp_class_is_assignable_from(RectTransform::class(), (*transform).klass()) }
+                    {
+                        let rect = RectTransform::get_rect(transform);
+                        if common.extents_x.is_none() && settings.generationExtents.x > 0.0 && rect.width > 0.0 {
+                            settings.generationExtents.x = rect.width;
+                        }
+                        if common.extents_y.is_none() && settings.generationExtents.y > 0.0 && rect.height > 0.0 {
+                            settings.generationExtents.y = rect.height;
+                        }
+                        let pivot = RectTransform::get_pivot(transform);
+                        settings.pivot.x = pivot.x;
+                        settings.pivot.y = pivot.y;
+                    }
+                }
             }
         }
 
@@ -351,99 +375,75 @@ fn get_content_size_fitter_status(context: *mut Il2CppObject) -> &'static str {
     }
 }
 
-fn queue_position_offset(context: *mut Il2CppObject, fallback: *mut Il2CppObject, props: &TextPropertyOverrides) {
+fn resolve_ancestor(mut transform: *mut Il2CppObject, levels: u32, label: &str, dbg: bool) -> *mut Il2CppObject {
+    if dbg {
+        debug!("[PositionOffset] {} Start: {:#x} Name: [{}] Target Ancestor: {}", label, transform as usize, unsafe { (*transform).name() }, levels);
+    }
+    for i in 0..levels {
+        let parent = Transform::get_parent(transform);
+        if parent.is_null() {
+            if dbg { debug!("[PositionOffset] {} hit null parent at level: {}", label, i); }
+            break;
+        }
+        transform = parent;
+    }
+    if dbg {
+        debug!("[PositionOffset] {} Resolved Target: {:#x} Name: [{}]", label, transform as usize, unsafe { (*transform).name() });
+    }
+    transform
+}
+
+fn apply_sibling_overrides(anchor: *mut Il2CppObject, names: &str, properties: &CommonOverrides, dbg: bool) {
+    for sib_name in names.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        if let Some(sibling) = find_sibling_by_name(anchor, sib_name) {
+            if dbg {
+                debug!("[SiblingOffset] FOUND SIBLING: [{}] Transform: {:#x}", sib_name, sibling as usize);
+            }
+            apply_common_overrides(sibling, properties, dbg);
+        } else if dbg {
+            let parent = Transform::get_parent(anchor);
+            let parent_name = if parent.is_null() { "null".to_string() } else { get_hierarchy_path(parent) };
+            debug!("[SiblingOffset] NOT FOUND Name: [{}] Under Parent: [{}] of Anchor: {:#x}", sib_name, parent_name, anchor as usize);
+        }
+    }
+}
+
+fn apply_position_offsets(context: *mut Il2CppObject, fallback: *mut Il2CppObject, props: &TextPropertyOverrides) {
     let start_obj = if !context.is_null() { context } else if !fallback.is_null() { fallback } else { return; };
     let config = Hachimi::instance().config.load();
-
-    let mut actions = Vec::new();
+    let dbg = config.text_debug && config.text_position_debug;
 
     if props.common.has_transform_overrides() {
-        let mut transform = unsafe { (*start_obj).transform() };
+        let transform = unsafe { (*start_obj).transform() };
         if !transform.is_null() {
             let ancestor_levels = props.position_target_ancestor.unwrap_or(0);
-            if config.text_debug && config.text_position_debug {
-                debug!("[PositionOffset] QUEUE DIRECT Start: {:#x} Name: [{}] Target Ancestor: {}", transform as usize, unsafe { (*transform).name() }, ancestor_levels);
-            }
-            for i in 0..ancestor_levels {
-                let parent = Transform::get_parent(transform);
-                if parent.is_null() {
-                    if config.text_debug && config.text_position_debug { debug!("[PositionOffset] QUEUE DIRECT hit null parent at level: {}", i); }
-                    break;
-                }
-                transform = parent;
-            }
-            if config.text_debug && config.text_position_debug {
-                debug!("[PositionOffset] QUEUE DIRECT Resolved Target: {:#x} Name: [{}]", transform as usize, unsafe { (*transform).name() });
-            }
-            actions.push(PendingAction {
-                target: ActionTarget::Direct(transform),
-                properties: props.common.clone(),
-            });
+            let target = resolve_ancestor(transform, ancestor_levels, "DIRECT", dbg);
+            apply_common_overrides(target, &props.common, dbg);
         }
     }
 
     if let Some(ref sib_name) = props.sibling_name {
-        let mut anchor = unsafe { (*start_obj).transform() };
+        let anchor = unsafe { (*start_obj).transform() };
         if !anchor.is_null() {
             let ancestor_levels = props.sibling_target_ancestor.or(props.position_target_ancestor).unwrap_or(0);
-            for _ in 0..ancestor_levels {
-                let parent = Transform::get_parent(anchor);
-                if parent.is_null() { break; }
-                anchor = parent;
-            }
-            actions.push(PendingAction {
-                target: ActionTarget::Sibling {
-                    anchor,
-                    name: sib_name.clone(),
-                },
-                properties: CommonOverrides {
-                    position_offset_x: props.sibling_offset_x,
-                    position_offset_y: props.sibling_offset_y,
-                    ..Default::default()
-                },
-            });
+            let resolved = resolve_ancestor(anchor, ancestor_levels, "SIBLING", dbg);
+            let sib_props = CommonOverrides {
+                position_offset_x: props.sibling_offset_x,
+                position_offset_y: props.sibling_offset_y,
+                ..Default::default()
+            };
+            apply_sibling_overrides(resolved, sib_name, &sib_props, dbg);
         }
     }
 
     if let Some(ref siblings) = props.siblings {
         for sib in siblings {
-            let mut anchor = unsafe { (*start_obj).transform() };
+            let anchor = unsafe { (*start_obj).transform() };
             if anchor.is_null() { continue; }
             let ancestor_levels = sib.target_ancestor.or(props.sibling_target_ancestor).or(props.position_target_ancestor).unwrap_or(0);
-            if config.text_debug && config.text_position_debug {
-                debug!("[PositionOffset] QUEUE SIBLING start: {:#x} Name: [{}] Target Ancestor: {}", anchor as usize, unsafe { (*anchor).name() }, ancestor_levels);
-            }
-            for i in 0..ancestor_levels {
-                let parent = Transform::get_parent(anchor);
-                if parent.is_null() {
-                    if config.text_debug && config.text_position_debug { debug!("[PositionOffset] QUEUE SIBLING hit null parent at level: {}", i); }
-                    break;
-                }
-                anchor = parent;
-            }
-            if config.text_debug && config.text_position_debug {
-                debug!("[PositionOffset] QUEUE SIBLING Resolved Anchor: {:#x} Name: [{}]", anchor as usize, unsafe { (*anchor).name() });
-            }
-            actions.push(PendingAction {
-                target: ActionTarget::Sibling {
-                    anchor,
-                    name: sib.name.clone(),
-                },
-                properties: sib.properties.clone(),
-            });
+            let resolved = resolve_ancestor(anchor, ancestor_levels, "SIBLING", dbg);
+            apply_sibling_overrides(resolved, &sib.name, &sib.properties, dbg);
         }
-    }
-
-    if !actions.is_empty() {
-        if crate::core::utils::size_trace::enabled() {
-            let ctx_path = if !context.is_null() { get_hierarchy_path(context) } else { "None".to_string() };
-            let fb_path = if !fallback.is_null() { get_hierarchy_path(fallback) } else { "None".to_string() };
-            crate::core::utils::size_trace::event_msg("TG.queue", &format!(
-                "ctx={} fallback={} actions={}", ctx_path, fb_path, actions.len()
-            ));
-        }
-        let mut pending = PENDING_OFFSETS.lock().unwrap();
-        pending.push(PendingOffset { actions });
     }
 }
 
@@ -475,7 +475,6 @@ fn find_sibling_by_name(anchor: *mut Il2CppObject, sibling_name: &str) -> Option
 fn apply_common_overrides(
     target: *mut Il2CppObject,
     props: &CommonOverrides,
-    pos_map: &mut HashMap<i32, StoredPosition>,
     debug: bool,
 ) {
     if target.is_null() { return; }
@@ -545,37 +544,45 @@ fn apply_common_overrides(
             if props.anchored_position_x.is_some() || props.anchored_position_y.is_some()
                 || props.position_offset_x.is_some() || props.position_offset_y.is_some() {
                 let current_pos = RectTransform::get_anchoredPosition(target);
-                let (base_x, base_y) = if let Some(stored) = pos_map.get(&key) {
-                    let dx = (current_pos.x - stored.applied.x).abs();
-                    let dy = (current_pos.y - stored.applied.y).abs();
-                    if dx < 0.5 && dy < 0.5 { (stored.base.x, stored.base.y) } else { (current_pos.x, current_pos.y) }
-                } else {
-                    (current_pos.x, current_pos.y)
+                let (new_x, new_y) = {
+                    let mut pos_map = ORIGINAL_POSITIONS.lock().unwrap();
+                    pos_map.retain(|_, stored| {
+                        (stored.base.x - stored.applied.x).abs() > 0.01 ||
+                        (stored.base.y - stored.applied.y).abs() > 0.01
+                    });
+                    let (base_x, base_y) = if let Some(stored) = pos_map.get(&key) {
+                        let dx = (current_pos.x - stored.applied.x).abs();
+                        let dy = (current_pos.y - stored.applied.y).abs();
+                        if dx < 0.5 && dy < 0.5 { (stored.base.x, stored.base.y) } else { (current_pos.x, current_pos.y) }
+                    } else {
+                        (current_pos.x, current_pos.y)
+                    };
+
+                    let mut new_x = if let Some(ax) = props.anchored_position_x { ax } else { base_x };
+                    let mut new_y = if let Some(ay) = props.anchored_position_y { ay } else { base_y };
+
+                    new_x += props.position_offset_x.unwrap_or(0.0);
+                    new_y += props.position_offset_y.unwrap_or(0.0);
+
+                    if debug {
+                        debug!("[PositionOffset] APPLY transform: {:#x} Base: ({}, {}) -> New: ({}, {})",
+                            key, base_x, base_y, new_x, new_y);
+                    }
+
+                    pos_map.insert(key, StoredPosition {
+                        base: Vector2_t { x: base_x, y: base_y },
+                        applied: Vector2_t { x: new_x, y: new_y },
+                    });
+                    if crate::core::utils::size_trace::enabled() {
+                        let name = (*target).name();
+                        crate::core::utils::size_trace::event_msg("TG.apply", &format!(
+                            "{} base=({:.1}, {:.1}) -> ({:.1}, {:.1})",
+                            name, base_x, base_y, new_x, new_y
+                        ));
+                    }
+                    (new_x, new_y)
                 };
-
-                let mut new_x = if let Some(ax) = props.anchored_position_x { ax } else { base_x };
-                let mut new_y = if let Some(ay) = props.anchored_position_y { ay } else { base_y };
-
-                new_x += props.position_offset_x.unwrap_or(0.0);
-                new_y += props.position_offset_y.unwrap_or(0.0);
-
-                if debug {
-                    debug!("[PositionOffset] APPLY transform: {:#x} Base: ({}, {}) -> New: ({}, {})",
-                        key, base_x, base_y, new_x, new_y);
-                }
-
-                pos_map.insert(key, StoredPosition {
-                    base: Vector2_t { x: base_x, y: base_y },
-                    applied: Vector2_t { x: new_x, y: new_y },
-                });
                 RectTransform::set_anchoredPosition(target, Vector2_t { x: new_x, y: new_y });
-                if crate::core::utils::size_trace::enabled() {
-                    let name = (*target).name();
-                    crate::core::utils::size_trace::event_msg("TG.apply", &format!(
-                        "{} base=({:.1}, {:.1}) -> ({:.1}, {:.1})",
-                        name, base_x, base_y, new_x, new_y
-                    ));
-                }
             }
         }
     }
@@ -597,58 +604,6 @@ fn apply_common_overrides(
                     if let Some(max) = props.max_size { Text::set_resizeTextMaxSize(component, max); }
                     if let Some(ta) = props.text_anchor { Text::set_alignment(component, std::mem::transmute(ta)); }
                     if let Some(ref text) = props.text_override { Text::set_text(component, text.to_il2cpp_string()); }
-                }
-            }
-        }
-    }
-}
-
-pub fn drain_pending_offsets() {
-    let mut pending = PENDING_OFFSETS.lock().unwrap();
-    if pending.is_empty() { return; }
-
-    let offsets: Vec<PendingOffset> = pending.drain(..).collect();
-    drop(pending);
-
-    if crate::core::utils::size_trace::enabled() {
-        let total: usize = offsets.iter().map(|p| p.actions.len()).sum();
-        crate::core::utils::size_trace::event_msg("TG.drain", &format!(
-            "batches={} actions={}", offsets.len(), total
-        ));
-    }
-
-    let config = Hachimi::instance().config.load();
-    let mut pos_map = ORIGINAL_POSITIONS.lock().unwrap();
-    
-    pos_map.retain(|_, stored| {
-        (stored.base.x - stored.applied.x).abs() > 0.01 ||
-        (stored.base.y - stored.applied.y).abs() > 0.01
-    });
-
-    for p in offsets {
-        for action in p.actions {
-            match action.target {
-                ActionTarget::Direct(transform) => {
-                    apply_common_overrides(transform, &action.properties, &mut pos_map, config.text_debug && config.text_position_debug);
-                }
-                ActionTarget::Sibling { anchor, name } => {
-                    if anchor.is_null() || !Object::IsNativeObjectAlive(anchor) { continue; }
-                    if config.text_debug && config.text_position_debug {
-                        debug!("[SiblingOffset] DRAIN SIBLING Anchor: {:#x} Name: [{}] Searching for: [{}]", anchor as usize, get_hierarchy_path(anchor), name);
-                    }
-                    for sib_name in name.split(',').map(|s| s.trim()) {
-                        if sib_name.is_empty() { continue; }
-                        if let Some(sibling) = find_sibling_by_name(anchor, sib_name) {
-                            if config.text_debug && config.text_position_debug {
-                                debug!("[SiblingOffset] FOUND SIBLING: [{}] Transform: {:#x}", sib_name, sibling as usize);
-                            }
-                            apply_common_overrides(sibling, &action.properties, &mut pos_map, config.text_debug && config.text_position_debug);
-                        } else if config.text_debug && config.text_position_debug {
-                            let parent = Transform::get_parent(anchor);
-                            let parent_name = if parent.is_null() { "null".to_string() } else { get_hierarchy_path(parent) };
-                            debug!("[SiblingOffset] NOT FOUND Name: [{}] Under Parent: [{}] of Anchor: {:#x}", sib_name, parent_name, anchor as usize);
-                        }
-                    }
                 }
             }
         }
@@ -961,8 +916,18 @@ impl template::Context for IgnoreTGFiltersContext {
     }
 }
 
+static mut GET_CHARACTERCOUNTVISIBLE_ADDR: usize = 0;
+impl_addr_wrapper_fn!(get_characterCountVisible, GET_CHARACTERCOUNTVISIBLE_ADDR, i32, this: *mut Il2CppObject);
+
+static mut GET_CHARACTERCOUNT_ADDR: usize = 0;
+impl_addr_wrapper_fn!(get_characterCount, GET_CHARACTERCOUNT_ADDR, i32, this: *mut Il2CppObject);
+
 pub fn init(UnityEngine_TextRenderingModule: *const Il2CppImage) {
     get_class_or_return!(UnityEngine_TextRenderingModule, UnityEngine, TextGenerator);
+    unsafe {
+        GET_CHARACTERCOUNTVISIBLE_ADDR = get_method_addr(TextGenerator, c"get_characterCountVisible", 0);
+        GET_CHARACTERCOUNT_ADDR = get_method_addr(TextGenerator, c"get_characterCount", 0);
+    }
     let PopulateWithErrors_addr = get_method_addr(TextGenerator, c"PopulateWithErrors", 3);
     new_hook!(PopulateWithErrors_addr, PopulateWithErrors);
 }
