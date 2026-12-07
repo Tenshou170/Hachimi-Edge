@@ -3,7 +3,6 @@ use std::ptr::null_mut;
 use crate::{
     core::Hachimi,
     il2cpp::{
-        ext::Il2CppStringExt,
         hook::Plugins::AnimateToUnity::AnText,
         symbols::{get_field_from_name, get_field_object_value, get_method_addr},
         types::*
@@ -63,7 +62,6 @@ extern "C" fn SetTextStatic(an_text: *mut Il2CppObject, text_ptr: *mut Il2CppStr
 
     AnText::set__textAnchor(an_text, 3);
 
-    let text_str = unsafe { (*text_ptr).as_utf16str().to_string() };
     let config = Hachimi::instance().localized_data.load().config.story_choice_multi_line.clone();
     
     if let Some(config) = config {
@@ -72,11 +70,7 @@ extern "C" fn SetTextStatic(an_text: *mut Il2CppObject, text_ptr: *mut Il2CppStr
             AnText::set__fontSize(an_text, font_size);
         }
         
-        if text_str.contains('\n') {
-            apply_multi_line_to_text(an_text, &config);
-        } else {
-            reset_text_to_default(an_text);
-        }
+        apply_multi_line_to_text(an_text, &config);
     }
 }
 
@@ -89,9 +83,7 @@ fn apply_multi_line_fix(this: *mut Il2CppObject, text_ptr: *mut Il2CppString) {
         get__outlineText(this),
     ];
 
-    let text_str = unsafe { (*text_ptr).as_utf16str().to_string() };
     let config = Hachimi::instance().localized_data.load().config.story_choice_multi_line.clone();
-    let is_multiline = text_str.contains('\n');
 
     for &text_obj in &text_objects {
         if text_obj.is_null() {
@@ -103,11 +95,7 @@ fn apply_multi_line_fix(this: *mut Il2CppObject, text_ptr: *mut Il2CppString) {
             if let Some(font_size) = config.font_size {
                 AnText::set__fontSize(text_obj, font_size);
             }
-            if is_multiline {
-                apply_multi_line_to_text(text_obj, config);
-            } else {
-                reset_text_to_default(text_obj);
-            }
+            apply_multi_line_to_text(text_obj, config);
         }
     }
 }
@@ -123,15 +111,6 @@ fn apply_multi_line_to_text(text_obj: *mut Il2CppObject, config: &crate::core::h
     }
     
     AnText::set__textOffset(text_obj, offset);
-    AnText::_UpdatePosition(text_obj);
-}
-
-fn reset_text_to_default(text_obj: *mut Il2CppObject) {
-    const DEFAULT_LINE_SPACING: f32 = 0.772;
-    const ZERO_OFFSET: Vector2_t = Vector2_t { x: 0.0, y: 0.0 };
-    
-    AnText::set__lineSpace(text_obj, DEFAULT_LINE_SPACING);
-    AnText::set__textOffset(text_obj, ZERO_OFFSET);
     AnText::_UpdatePosition(text_obj);
 }
 
