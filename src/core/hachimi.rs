@@ -2008,6 +2008,7 @@ pub struct LocalizedDataConfig {
     #[serde(default)]
     pub months: Vec<String>,
     pub month_text_format: Option<String>,
+    pub year_month_text_format: Option<String>,
 
     #[serde(default)]
     pub use_text_wrapper: bool,
