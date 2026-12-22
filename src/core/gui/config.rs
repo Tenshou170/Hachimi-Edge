@@ -3,6 +3,7 @@ use crate::core::gui::*;
 use egui_material3::*;
 use egui_material3::theme::get_global_color;
 use rust_i18n::t;
+use serde_json::Value;
 
 use crate::core::*;
 use std::{sync::Arc, ops::RangeInclusive, cell::RefCell};
@@ -67,9 +68,56 @@ impl ConfigEditorTab {
     }
 }
 
+fn merge_json_diff(draft: &mut Value, old_base: &Value, new_base: Value) {
+    if old_base == &new_base {
+        return;
+    }
+    match (draft, old_base, new_base) {
+        (Value::Object(draft_map), Value::Object(old_map), Value::Object(new_map)) => {
+            for key in old_map.keys() {
+                if !new_map.contains_key(key) {
+                    draft_map.remove(key);
+                }
+            }
+            for (key, new_val) in new_map {
+                match old_map.get(&key) {
+                    Some(old_val) if old_val == &new_val => {}
+                    Some(old_val) => match draft_map.get_mut(&key) {
+                        Some(draft_val) => merge_json_diff(draft_val, old_val, new_val),
+                        None => {
+                            draft_map.insert(key, new_val);
+                        }
+                    },
+                    None => {
+                        draft_map.insert(key, new_val);
+                    }
+                }
+            }
+        }
+        (draft_slot, _, new_val) => {
+            *draft_slot = new_val;
+        }
+    }
+}
+
+pub fn merge_config_diff(
+    draft: &mut hachimi::Config,
+    old_base: &hachimi::Config,
+    new_base: &hachimi::Config,
+) {
+    let Ok(mut draft_val) = serde_json::to_value(&*draft) else { return };
+    let Ok(old_val) = serde_json::to_value(old_base) else { return };
+    let Ok(new_val) = serde_json::to_value(new_base) else { return };
+    merge_json_diff(&mut draft_val, &old_val, new_val);
+    if let Ok(merged) = serde_json::from_value(draft_val) {
+        *draft = merged;
+    }
+}
+
 pub struct ConfigEditor {
-    pub last_ptr_config:    usize,
+    pub base_config:        Arc<hachimi::Config>,
     pub config:             hachimi::Config,
+    pub pending_keybinds:   Arc<Mutex<Vec<(fn(&mut hachimi::Config, RawKeybind), RawKeybind)>>>,
     pub id:                 egui::Id,
     pub current_tab:        ConfigEditorTab,
     pub search_term:        String,
@@ -128,13 +176,14 @@ impl ConfigEditor {
     }
 
     pub fn new() -> ConfigEditor {
-        let handle = Hachimi::instance().config.load();
-        let config = (**handle).clone();
+        let base_config = Hachimi::instance().config.load_full();
+        let config = (*base_config).clone();
         let localized_data_dirs =
             Self::load_localized_data_dirs(config.localized_data_dir.as_deref());
         ConfigEditor {
-            last_ptr_config: Arc::as_ptr(&handle) as usize,
+            base_config,
             config,
+            pending_keybinds: Arc::new(Mutex::new(Vec::new())),
             id: random_id(),
             current_tab: ConfigEditorTab::General,
             search_term: String::new(),
@@ -145,6 +194,36 @@ impl ConfigEditor {
             outline_color_options: get_enum_options(c"OutlineColorType"),
             localized_data_dirs,
         }
+    }
+
+    pub fn open_keybind_window(&self, setter: fn(&mut hachimi::Config, RawKeybind)) {
+        let pending = Arc::clone(&self.pending_keybinds);
+        std::thread::spawn(move || {
+            let Some(gui_mutex) = Gui::instance() else { return };
+            let mut gui = match gui_mutex.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => {
+                    warn!("[gui] Gui mutex poisoned, recovering");
+                    poisoned.into_inner()
+                }
+            };
+            gui.show_window(Box::new(crate::core::gui::windows::SetKeybindWindow::new(move |result| {
+                let Some(raw) = result else { return };
+
+                let hachimi = Hachimi::instance();
+                let mut new_config = hachimi.config.load().as_ref().clone();
+                setter(&mut new_config, raw);
+                save_and_reload_config(new_config);
+
+                match pending.lock() {
+                    Ok(mut binds) => binds.push((setter, raw)),
+                    Err(poisoned) => {
+                        warn!("[gui] ConfigEditor pending_keybinds mutex poisoned, recovering");
+                        poisoned.into_inner().push((setter, raw));
+                    }
+                }
+            })));
+        });
     }
 
     fn load_localized_data_dirs(current: Option<&str>) -> Vec<String> {

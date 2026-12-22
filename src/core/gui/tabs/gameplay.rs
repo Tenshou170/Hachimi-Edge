@@ -105,19 +105,11 @@ pub fn render(editor: &ConfigEditor, config: &mut crate::core::hachimi::Config, 
         let key_label = crate::android::gui_impl::keymap::keycode_display_label(config.android.hide_ingame_ui_hotkey_bind);
 
         if ConfigEditor::list_tile_keybind(ui, t!("config_editor.hide_ingame_ui_hotkey_bind"), key_label, t!("bind_key")) {
-            thread::spawn(|| {
-                let Some(gui_mutex) = Gui::instance() else { return };
-                let mut gui = gui_mutex.lock().unwrap_or_else(|e| e.into_inner());
-                gui.show_window(Box::new(crate::core::gui::windows::SetKeybindWindow::new(|result| {
-                    let Some(raw) = result else { return };
-                    let hachimi = crate::core::Hachimi::instance();
-                    let mut new_config = hachimi.config.load().as_ref().clone();
-                    #[cfg(target_os = "windows")]
-                    { new_config.windows.hide_ingame_ui_hotkey_bind = raw; }
-                    #[cfg(target_os = "android")]
-                    { new_config.android.hide_ingame_ui_hotkey_bind = raw; }
-                    crate::core::gui::save_and_reload_config(new_config);
-                })));
+            editor.open_keybind_window(|config, raw| {
+                #[cfg(target_os = "windows")]
+                { config.windows.hide_ingame_ui_hotkey_bind = raw; }
+                #[cfg(target_os = "android")]
+                { config.android.hide_ingame_ui_hotkey_bind = raw; }
             });
         }
     }
@@ -135,16 +127,9 @@ pub fn render(editor: &ConfigEditor, config: &mut crate::core::hachimi::Config, 
                 let key_label = crate::windows::utils::vk_to_display_label(config.windows.race_playback_key);
 
                 if ConfigEditor::list_tile_keybind(ui, t!("config_editor.race_playback_key"), key_label, t!("bind_key")) {
-                    thread::spawn(|| {
-                        let Some(gui_mutex) = Gui::instance() else { return };
-                        let mut gui = gui_mutex.lock().unwrap_or_else(|e| e.into_inner());
-                        gui.show_window(Box::new(crate::core::gui::windows::SetKeybindWindow::new(|result| {
-                            let Some(raw) = result else { return };
-                            let hachimi = crate::core::Hachimi::instance();
-                            let mut new_config = hachimi.config.load().as_ref().clone();
-                            new_config.windows.race_playback_key = raw;
-                            crate::core::gui::save_and_reload_config(new_config);
-                        })));
+                    editor.open_keybind_window(|config, raw| {
+                        #[cfg(target_os = "windows")]
+                        { config.windows.race_playback_key = raw; }
                     });
                 }
             }

@@ -3402,17 +3402,27 @@ impl AppWindow for ConfigEditor {
         let mut open  = true;
         let mut open2 = true;
         let global_handle = Hachimi::instance().config.load();
-        let global_ptr    = Arc::as_ptr(&global_handle) as usize;
 
-        if global_ptr != self.last_ptr_config {
-            self.config          = (**global_handle).clone();
-            self.last_ptr_config = global_ptr;
+        // sync config between diff windows
+        if !Arc::ptr_eq(&global_handle, &self.base_config) {
+            config::merge_config_diff(&mut self.config, &self.base_config, &global_handle);
+            self.base_config = Arc::clone(&global_handle);
+        }
+
+        match self.pending_keybinds.lock() {
+            Ok(mut binds) => {
+                for (setter, raw) in binds.drain(..) {
+                    setter(&mut self.config, raw);
+                }
+            }
+            Err(poisoned) => {
+                warn!("[gui] ConfigEditor pending_keybinds mutex poisoned, recovering");
+                for (setter, raw) in poisoned.into_inner().drain(..) {
+                    setter(&mut self.config, raw);
+                }
+            }
         }
         let mut config = std::mem::take(&mut self.config);
-        #[cfg(target_os = "windows")]
-        {
-            config.windows.menu_open_key = global_handle.windows.menu_open_key;
-        }
         let mut reset_clicked = false;
         let mut save_clicked  = false;
 

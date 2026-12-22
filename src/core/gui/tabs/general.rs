@@ -3,8 +3,6 @@ use crate::core::gui::config::ConfigEditor;
 use crate::core::gui::utils::LIST_TILE_H;
 use crate::core::gui::Gui;
 use crate::core::gui::dialogs::SimpleOkDialog;
-use crate::core::gui::save_and_reload_config;
-use crate::core::gui::windows::SetKeybindWindow;
 use crate::core::gui::windows::theme::ThemeEditorWindow;
 use crate::core::hachimi::*;
 #[allow(unused_imports)]
@@ -13,7 +11,7 @@ use rust_i18n::t;
 use std::thread;
 
 
-pub fn render(_editor: &ConfigEditor, config: &mut crate::core::hachimi::Config, ui: &mut egui::Ui) {
+pub fn render(editor: &ConfigEditor, config: &mut crate::core::hachimi::Config, ui: &mut egui::Ui) {
 
     let lang_changed = ConfigEditor::list_tile_combo(
         ui, t!("config_editor.language"), "language", &mut config.language, Language::CHOICES,
@@ -67,19 +65,11 @@ pub fn render(_editor: &ConfigEditor, config: &mut crate::core::hachimi::Config,
             crate::android::gui_impl::keymap::keycode_display_label(config.android.menu_open_key);
 
         if ConfigEditor::list_tile_keybind(ui, t!("config_editor.menu_open_key"), key_label, t!("bind_key")) {
-            thread::spawn(|| {
-                let Some(gui_mutex) = Gui::instance() else { return };
-                let mut gui = gui_mutex.lock().unwrap_or_else(|e| e.into_inner());
-                gui.show_window(Box::new(SetKeybindWindow::new(|result| {
-                    let Some(raw) = result else { return };
-                    let hachimi = Hachimi::instance();
-                    let mut new_config = hachimi.config.load().as_ref().clone();
-                    #[cfg(target_os = "windows")]
-                    { new_config.windows.menu_open_key = raw; }
-                    #[cfg(target_os = "android")]
-                    { new_config.android.menu_open_key = raw; }
-                    save_and_reload_config(new_config);
-                })));
+            editor.open_keybind_window(|config, raw| {
+                #[cfg(target_os = "windows")]
+                { config.windows.menu_open_key = raw; }
+                #[cfg(target_os = "android")]
+                { config.android.menu_open_key = raw; }
             });
         }
     }
