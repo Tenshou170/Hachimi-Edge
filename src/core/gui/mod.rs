@@ -3703,12 +3703,13 @@ fn apply_pending_title() {
             let _ = unsafe { SetWindowTextW(hwnd, &HSTRING::from(t.as_str())) };
         } else {
             let hachimi = Hachimi::instance();
-            let default_title = if hachimi.game.region == crate::core::game::Region::Japan
-                && hachimi.game.is_steam_release
-            {
-                HSTRING::from("UmamusumePrettyDerby_Jpn")
-            } else {
-                HSTRING::from("umamusume")
+            let default_title = match hachimi.game.region {
+                crate::core::game::Region::Global => HSTRING::from("Umamusume"),
+                crate::core::game::Region::Taiwan => HSTRING::from("賽馬娘Pretty Derby"),
+                crate::core::game::Region::Japan if hachimi.game.is_steam_release => {
+                    HSTRING::from("UmamusumePrettyDerby_Jpn")
+                }
+                _ => HSTRING::from("umamusume"),
             };
             let _ = unsafe { SetWindowTextW(hwnd, &default_title) };
         }
