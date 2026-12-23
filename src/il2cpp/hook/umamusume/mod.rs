@@ -208,6 +208,7 @@ pub mod DownloadPathRegister;
 pub mod SceneDefine;
 pub mod GameDefine;
 pub mod MasterDataManager;
+pub mod MasterHomeEnvSetting;
 pub mod MasterItemExchangeTop;
 pub mod MasterSkillData;
 pub mod race_telemetry;
@@ -418,6 +419,7 @@ pub fn init() {
     SceneDefine::init(image);
     GameDefine::init(image);
     MasterDataManager::init(image);
+    MasterHomeEnvSetting::init(image);
     MasterItemExchangeTop::init(image);
     MasterSkillData::init(image);
 }

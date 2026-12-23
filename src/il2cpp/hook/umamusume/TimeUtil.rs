@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicI32, Ordering};
 use crate::{core::Hachimi, il2cpp::{symbols::get_method_addr, types::*}};
 pub use super::GameDefine::BgSeason;
 use super::{
@@ -5,10 +6,17 @@ use super::{
     MasterItemExchangeTop
 };
 
+static LAST_ORIG_SEASON: AtomicI32 = AtomicI32::new(BgSeason::None as i32);
+
+pub fn last_orig_season() -> i32 {
+    LAST_ORIG_SEASON.load(Ordering::Relaxed)
+}
+
 // public static BgSeason GetSeasonForHome(DateTime dateTime) { }
 type GetSeasonForHomeFn = extern "C" fn(dateTime: *mut Il2CppObject) -> BgSeason;
 extern "C" fn GetSeasonForHome(dateTime: *mut Il2CppObject) -> BgSeason {
     let orig = get_orig_fn!(GetSeasonForHome, GetSeasonForHomeFn)(dateTime);
+    LAST_ORIG_SEASON.store(orig as i32, Ordering::Relaxed);
     let bg_season = Hachimi::instance().config.load().homescreen_bgseason;
     let master_mgr = MasterDataManager::instance();
 
