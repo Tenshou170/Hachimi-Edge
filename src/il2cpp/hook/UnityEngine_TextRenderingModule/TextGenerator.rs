@@ -29,6 +29,7 @@ use crate::{
 
 static DUMPED_PATHS: Lazy<Mutex<FnvHashSet<String>>> = Lazy::new(|| Mutex::default());
 static SYSTEM_TEXT_COMPONENTS: Lazy<RwLock<FnvHashSet<i32>>> = Lazy::new(|| RwLock::default());
+static FORCED_AUTO_NARROW_IDS: Lazy<Mutex<FnvHashSet<i32>>> = Lazy::new(|| Mutex::default());
 static HIERARCHY_PATH_CACHE: Lazy<RwLock<LruCache<i32, String>>> = Lazy::new(|| RwLock::new(LruCache::new(NonZeroUsize::new(2048).unwrap())));
 
 struct StoredPosition {
@@ -50,9 +51,17 @@ pub unsafe fn mark_as_system_text_component(this: *mut Il2CppObject) {
     }
 }
 
+pub fn force_auto_narrow(obj: *mut Il2CppObject) {
+    if obj.is_null() { return; }
+    FORCED_AUTO_NARROW_IDS.lock().unwrap().insert(Object::get_instanceID(obj));
+}
+
 pub fn should_auto_narrow(obj: *mut Il2CppObject) -> bool {
-    if obj.is_null() {
+    if obj.is_null() || Hachimi::instance().game.region != Region::Japan {
         return false;
+    }
+    if FORCED_AUTO_NARROW_IDS.lock().unwrap().contains(&Object::get_instanceID(obj)) {
+        return true;
     }
     let text_settings = Hachimi::instance().localized_data.load().text_settings.load();
     if !text_settings.auto_narrow && text_settings.text_properties_overrides.is_empty() {
@@ -200,7 +209,11 @@ extern "C" fn PopulateWithErrors(
             if let Some(ls) = common.line_spacing { settings.lineSpacing = ls; }
             if let Some(ho) = common.horizontal_overflow {
                 settings.horizontalOverflow = ho;
-            } else if common.auto_narrow == Some(true) && !settings.resizeTextForBestFit && settings.verticalOverflow != 1 {
+            } else if Hachimi::instance().game.region == Region::Japan
+                && common.auto_narrow == Some(true)
+                && !settings.resizeTextForBestFit
+                && settings.verticalOverflow != 1
+            {
                 settings.horizontalOverflow = 1;
             }
             if let Some(vo) = common.vertical_overflow { settings.verticalOverflow = vo; }

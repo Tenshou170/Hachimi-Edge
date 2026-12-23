@@ -3,7 +3,7 @@ use crate::{
     il2cpp::{
         hook::{
             UnityEngine_CoreModule::{Behaviour, Component, GameObject},
-            UnityEngine_TextRenderingModule::TextAnchor,
+            UnityEngine_TextRenderingModule::{TextAnchor, TextGenerator},
             UnityEngine_UI::{ContentSizeFitter, Text},
         },
         symbols::get_method_addr,
@@ -12,8 +12,8 @@ use crate::{
     },
 };
 
-const WIDTH: f32 = 320.0;
-const HEIGHT: f32 = 50.0;
+const WIDTH: f32 = 290.0;
+const HEIGHT: f32 = 32.0;
 
 static mut GET_LABEL_ADDR: usize = 0;
 impl_addr_wrapper_fn!(get_Label, GET_LABEL_ADDR, *mut Il2CppObject, this: *mut Il2CppObject);
@@ -49,7 +49,7 @@ pub fn fit_text(ribbon: *mut Il2CppObject) {
     // Set the text bounds to something sane.
     utils::adjust_transform_size(label, WIDTH, HEIGHT);
 
-    Text::set_best_fit_downscale(label);
+    TextGenerator::force_auto_narrow(label);
     Text::set_alignment(label, TextAnchor::MiddleCenter);
 }
 
