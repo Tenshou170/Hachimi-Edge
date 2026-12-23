@@ -1132,7 +1132,7 @@ extern "C" fn nativeInjectEvent(mut env: JNIEnv, obj: JObject, input_event: JObj
                 ACTION_MOVE | ACTION_HOVER_MOVE => {
                     capture = POINTER_CAPTURED.load(Ordering::Acquire);
                 }
-                ACTION_UP | ACTION_POINTER_UP => {
+                ACTION_UP | ACTION_POINTER_UP | ACTION_CANCEL => {
                     capture = POINTER_CAPTURED.load(Ordering::Acquire);
                     POINTER_CAPTURED.store(false, Ordering::Release);
                 }
@@ -1160,6 +1160,7 @@ extern "C" fn nativeInjectEvent(mut env: JNIEnv, obj: JObject, input_event: JObj
                     ACTION_DOWN | ACTION_POINTER_DOWN => egui::TouchPhase::Start,
                     ACTION_MOVE | ACTION_HOVER_MOVE => egui::TouchPhase::Move,
                     ACTION_UP | ACTION_POINTER_UP => egui::TouchPhase::End,
+                    ACTION_CANCEL => egui::TouchPhase::Cancel,
                     _ => return JNI_TRUE
                 };
 
