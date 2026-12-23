@@ -108,6 +108,7 @@ notification:
   config_saved: "Konfigurasi tersimpan."
   recommended_ui_scale_applied: "Menerapkan skala UI yang disarankan"
   config_error: "Konfigurasi rusak. Menggunakan nilai default..."
+  homescreen_bgseason_fallback: "Penggantian musim layar utama tidak tersedia untuk tema saat ini; menggunakan musim default."
   localized_data_reloaded: "Data lokalisasi dimuat ulang."
   tl_repo_changed: "Repositori translasi diubah. Data lokalisasi dimuat ulang."
   tl_repo_folder_missing: "Folder data translasi hilang. Silakan cek pembaruan untuk memperbaiki."

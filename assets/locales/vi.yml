@@ -108,6 +108,7 @@ notification:
   config_saved: "Đã lưu cài đặt."
   recommended_ui_scale_applied: "Đã áp dụng tỉ lệ giao diện được đề xuất"
   config_error: "Cài đặt bị hỏng. Đang dùng giá trị mặc định..."
+  homescreen_bgseason_fallback: "Không thể ghi đè mùa màn hình chính cho chủ đề hiện tại; đang sử dụng mùa mặc định."
   localized_data_reloaded: "Đã tải lại dữ liệu dịch."
   tl_repo_changed: "Đã đổi kho bản dịch. Đã tải lại dữ liệu dịch."
   tl_repo_folder_missing: "Thiếu thư mục dữ liệu dịch. Vui lòng kiểm tra cập nhật để khôi phục bản dịch."

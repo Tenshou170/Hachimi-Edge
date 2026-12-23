@@ -108,6 +108,7 @@ notification:
   config_saved: "Config saved."
   recommended_ui_scale_applied: "Applied recommended UI scale"
   config_error: "The config has been corrupted. Using defaults instead..."
+  homescreen_bgseason_fallback: "Homescreen season override isn't available for the current theme; using default season."
   localized_data_reloaded: "Localized data reloaded."
   tl_repo_changed: "Translation repository changed. Localized data reloaded."
   tl_repo_folder_missing: "Translation data folder is missing. Please check for updates to restore translations."

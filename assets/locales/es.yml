@@ -108,6 +108,7 @@ notification:
   config_saved: "Configuración guardada."
   recommended_ui_scale_applied: "Escala de UI recomendada aplicada"
   config_error: "La configuración está corrupta. Usando valores por defecto..."
+  homescreen_bgseason_fallback: "La anulación de estación de la pantalla de inicio no está disponible para el tema actual; usando la estación predeterminada."
   localized_data_reloaded: "Localización recargada."
   tl_repo_changed: "Repositorio cambiado. Se han recargado los datos de localización."
   tl_repo_folder_missing: "No existe la carpeta de traducción. Busca actualizaciones para restaurarla."

@@ -108,6 +108,7 @@ notification:
   config_saved: "Na-save ang config."
   recommended_ui_scale_applied: "Nilapat ang recommended na UI scale"
   config_error: "Nasira ang config, gagamitin ang mga default sa halip..."
+  homescreen_bgseason_fallback: "Hindi available ang override ng season sa homescreen para sa kasalukuyang tema; gagamitin ang default na season."
   localized_data_reloaded: "Na-reload ang data ng pag-translate."
   tl_repo_changed: "Pinalitan ang translation repository. Na-reload ang localized data."
   tl_repo_folder_missing: "Nawawala ang folder ng data ng pagsasalin. Pakisuri ang mga update para maibalik ang mga pagsasalin."

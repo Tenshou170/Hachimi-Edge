@@ -108,6 +108,7 @@ notification:
   config_saved: "配置已保存"
   recommended_ui_scale_applied: "已应用推荐的界面缩放比例"
   config_error: "配置文件已损坏，将使用默认值..."
+  homescreen_bgseason_fallback: "当前主题不支持主界面季节覆盖，已使用默认季节。"
   localized_data_reloaded: "本地化数据已重新加载"
   tl_repo_changed: "翻译仓库已更换，本地化数据已重新加载。"
   tl_repo_folder_missing: "翻译数据文件夹缺失。请检查更新以恢复翻译。"

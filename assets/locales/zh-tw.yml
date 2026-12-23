@@ -108,6 +108,7 @@ notification:
   config_saved: "設定已儲存。"
   recommended_ui_scale_applied: "已套用建議的介面縮放比例"
   config_error: "設定檔案已損毀，將使用預設值..."
+  homescreen_bgseason_fallback: "目前主題不支援主畫面季節覆寫，已使用預設季節。"
   localized_data_reloaded: "在地化資料已重新載入。"
   tl_repo_changed: "翻譯資料庫已更換，在地化資料已重新載入。"
   tl_repo_folder_missing: "翻譯資料資料夾遺失。請檢查更新以復原翻譯。"

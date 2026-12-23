@@ -108,6 +108,7 @@ notification:
   config_saved: "設定を保存しました。"
   recommended_ui_scale_applied: "推奨UIスケールを適用しました"
   config_error: "設定ファイルが破損しています。デフォルト設定を使用します..."
+  homescreen_bgseason_fallback: "現在のテーマではホーム画面の季節変更は利用できません。デフォルトの季節を使用します。"
   localized_data_reloaded: "翻訳データを再読み込みしました。"
   tl_repo_changed: "翻訳リポジトリを変更しました。翻訳データを再読み込みしました。"
   tl_repo_folder_missing: "翻訳データフォルダが見つかりません。アップデートを確認して翻訳を復元してください。"

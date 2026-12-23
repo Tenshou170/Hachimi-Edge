@@ -1,10 +1,6 @@
 use std::sync::atomic::{AtomicI32, Ordering};
 use crate::{core::Hachimi, il2cpp::{symbols::get_method_addr, types::*}};
 pub use super::GameDefine::BgSeason;
-use super::{
-    MasterDataManager,
-    MasterItemExchangeTop
-};
 
 static LAST_ORIG_SEASON: AtomicI32 = AtomicI32::new(BgSeason::None as i32);
 
@@ -18,18 +14,8 @@ extern "C" fn GetSeasonForHome(dateTime: *mut Il2CppObject) -> BgSeason {
     let orig = get_orig_fn!(GetSeasonForHome, GetSeasonForHomeFn)(dateTime);
     LAST_ORIG_SEASON.store(orig as i32, Ordering::Relaxed);
     let bg_season = Hachimi::instance().config.load().homescreen_bgseason;
-    let master_mgr = MasterDataManager::instance();
 
-    if master_mgr.is_null() || bg_season == BgSeason::None {
-        return orig;
-    }
-
-    let master_itex_top = MasterDataManager::get_masterItemExchangeTop(master_mgr);
-    if master_itex_top.is_null() { return orig; }
-
-    // Overriding BgSeason during anniversary & half anniversary breaks the game so this has to be gated
-    let in_term_anniv_shop = MasterItemExchangeTop::get_IsInTermAnyAnnivShop(master_itex_top);
-    if !in_term_anniv_shop && bg_season > BgSeason::None && bg_season <= BgSeason::CherryBlossom {
+    if bg_season > BgSeason::None && bg_season <= BgSeason::CherryBlossom {
         bg_season
     } else {
         orig

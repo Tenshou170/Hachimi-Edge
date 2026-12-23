@@ -108,6 +108,7 @@ notification:
   config_saved: "설정이 저장되었습니다."
   recommended_ui_scale_applied: "권장 UI 배율이 적용되었습니다."
   config_error: "설정 파일이 손상되었습니다. 기본값을 대신 사용합니다..."
+  homescreen_bgseason_fallback: "현재 테마에서는 홈 화면 계절 변경을 사용할 수 없습니다. 기본 계절을 사용합니다."
   localized_data_reloaded: "번역 데이터를 다시 불러왔습니다."
   tl_repo_changed: "번역 저장소가 변경되었습니다. 번역 데이터를 다시 불러왔습니다."
   tl_repo_folder_missing: "번역 데이터 폴더가 없습니다. 번역을 복원하려면 업데이트를 확인하세요."

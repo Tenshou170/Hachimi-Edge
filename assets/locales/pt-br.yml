@@ -108,6 +108,7 @@ notification:
   config_saved: "Configurações salvas."
   recommended_ui_scale_applied: "Escala de UI recomendada aplicada."
   config_error: "As configurações estão corrompidas. Usando valores padrão..."
+  homescreen_bgseason_fallback: "A substituição de estação da tela inicial não está disponível para o tema atual; usando a estação padrão."
   localized_data_reloaded: "Tradução recarregada."
   tl_repo_changed: "O repositório de tradução mudou. Dados de tradução recarregados."
   tl_repo_folder_missing: "A pasta com os dados de tradução não foi encontrada. Por favor, busque atualizações de tradução para restaurá-la."
