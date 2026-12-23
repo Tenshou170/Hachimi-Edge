@@ -1504,8 +1504,23 @@ impl Gui {
             }
         }
         if let Some(layer) = self.top_layer {
-            // If the layer is no longer visible (window was closed), clear it.
-            if ctx.memory(|m| m.areas().visible_last_frame(&layer)) {
+            // Do NOT rely on `visible_last_frame(&layer)` alone: egui's
+            // `move_to_top(layer)` inserts `layer` back into
+            // `visible_areas_current_frame`, which swaps into
+            // `visible_areas_last_frame` at `end_pass()` and keeps a closed
+            // window's invisible hitbox alive forever (blocking sidebar scroll).
+            let salt = get_scale_salt(&ctx);
+            let is_open_window = self.windows.iter().any(|w| match w.window_id() {
+                Some(wid) => wid.with(salt.to_bits()) == layer.id,
+                None => true,
+            });
+            let is_live_slider = layer.id == egui::Id::new("live_slider_area")
+                && IS_LIVE_SLIDER_ACTIVE.load(atomic::Ordering::Relaxed);
+            let is_race_slider = layer.id == egui::Id::new("race_slider_area")
+                && Self::race_slider_showing();
+            let is_hud = race_director_hud::showing() && !is_live_slider && !is_race_slider;
+            let is_alive = is_open_window || is_live_slider || is_race_slider || is_hud;
+            if is_alive && ctx.memory(|m| m.areas().visible_last_frame(&layer)) {
                 ctx.memory_mut(|m| m.areas_mut().move_to_top(layer));
             } else {
                 self.top_layer = None;
