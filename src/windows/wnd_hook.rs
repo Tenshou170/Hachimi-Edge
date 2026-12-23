@@ -1,4 +1,4 @@
-use std::{os::raw::c_uint, ptr, sync::{Arc, atomic::{self, AtomicBool, AtomicI32, AtomicIsize, AtomicU32, AtomicUsize}}};
+use std::{os::raw::c_uint, ptr, sync::{Arc, Mutex, atomic::{self, AtomicBool, AtomicI32, AtomicIsize, AtomicU32, AtomicUsize}}};
 
 use rust_i18n::t;
 use windows::{core::{w, BOOL, HSTRING}, Win32::{
@@ -33,6 +33,34 @@ use crate::{core::{capabilities::{self, Capability}, free_camera, gui, Gui, Hach
 use super::{gui_impl::input, discord, smtc, taskbar};
 
 static TARGET_HWND: AtomicIsize = AtomicIsize::new(0);
+static PENDING_GUI_EVENTS: Mutex<Vec<PendingGuiEvent>> = Mutex::new(Vec::new());
+
+struct PendingGuiEvent {
+    umsg: u32,
+    wparam: usize,
+    lparam: isize,
+    is_ime: bool,
+    ime_commit: Option<String>,
+    ime_preedit: Option<String>,
+}
+
+pub fn drain_pending_gui_events(input: &mut egui::RawInput, zoom_factor: f32) {
+    let events = match PENDING_GUI_EVENTS.lock() {
+        Ok(mut q) => std::mem::take(&mut *q),
+        Err(poisoned) => std::mem::take(&mut *poisoned.into_inner()),
+    };
+    for ev in events {
+        if let Some(s) = ev.ime_commit {
+            input.events.push(egui::Event::Ime(egui::ImeEvent::Commit(s)));
+        }
+        if let Some(s) = ev.ime_preedit {
+            input.events.push(egui::Event::Ime(egui::ImeEvent::Preedit(s)));
+        }
+        if !ev.is_ime {
+            input::process(input, zoom_factor, ev.umsg, ev.wparam, ev.lparam);
+        }
+    }
+}
 static ALT_ENTER_PRESSED: AtomicBool = AtomicBool::new(false);
 static WNDPROC_ORIG: AtomicIsize = AtomicIsize::new(0);
 static GAME_WNDPROC_ORIG: AtomicIsize = AtomicIsize::new(0);
@@ -828,28 +856,20 @@ extern "system" fn wnd_proc(hwnd: HWND, umsg: c_uint, wparam: WPARAM, lparam: LP
         return unsafe { orig_fn(hwnd, umsg, wparam, lparam) };
     }
 
-    // A deadlock would *sometimes* consistently occur if this was done on the current thread
-    // (when moving the window, etc.)
-    // I assume that SwapChain::Present and WndProc are running on the same thread
-    std::thread::spawn(move || {
-        let Some(mut gui) = Gui::instance().map(|m| m.lock().unwrap()) else {
-            return;
-        };
-
-        // Inject IME strings directly into egui
-        if let Some(s) = ime_commit {
-            gui.input.events.push(egui::Event::Ime(egui::ImeEvent::Commit(s)));
-        }
-        if let Some(s) = ime_preedit {
-            gui.input.events.push(egui::Event::Ime(egui::ImeEvent::Preedit(s)));
-        }
-
-        // Process standard Key/Mouse inputs ONLY if it wasn't an IME message
-        if !is_ime {
-            let zoom_factor = gui.context.zoom_factor();
-            input::process(&mut gui.input, zoom_factor, umsg, wparam.0, lparam.0);
-        }
-    });
+    // Queue events synchronously in strict FIFO order without locking Gui's mutex
+    // (avoids both the Present/WndProc deadlock and thread-spawn event reordering).
+    let ev = PendingGuiEvent {
+        umsg,
+        wparam: wparam.0,
+        lparam: lparam.0,
+        is_ime,
+        ime_commit,
+        ime_preedit,
+    };
+    match PENDING_GUI_EVENTS.lock() {
+        Ok(mut q) => q.push(ev),
+        Err(poisoned) => poisoned.into_inner().push(ev),
+    }
 
     if is_ime {
         return LRESULT(0);

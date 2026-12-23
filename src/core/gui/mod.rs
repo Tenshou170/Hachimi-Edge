@@ -568,6 +568,11 @@ impl Gui {
     }
 
     fn take_input(&mut self) -> egui::RawInput {
+        #[cfg(target_os = "windows")]
+        {
+            let zoom_factor = self.context.zoom_factor();
+            crate::windows::wnd_hook::drain_pending_gui_events(&mut self.input, zoom_factor);
+        }
         self.input.time = Some(self.start_time.elapsed().as_secs_f64());
         self.input.take()
     }
