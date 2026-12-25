@@ -1,8 +1,9 @@
 use android_logger::{AndroidLogger, FilterBuilder};
 use log::{Log, Metadata, Record};
-use simplelog::{ConfigBuilder, LevelFilter, WriteLogger};
 use std::fs::File;
 use std::sync::OnceLock;
+
+use crate::core::log as core_log;
 
 static FILE_LOGGER: OnceLock<Box<dyn Log>> = OnceLock::new();
 static LOGGER_INIT: OnceLock<()> = OnceLock::new();
@@ -71,12 +72,7 @@ pub fn init(filter_level: log::LevelFilter, file_logging: bool) {
             loop {
                 match File::create(&path) {
                     Ok(file) => {
-                        let config = ConfigBuilder::new()
-                            .set_target_level(LevelFilter::Error)
-                            .add_filter_ignore_str("sqlparser")
-                            .set_time_format_rfc3339()
-                            .build();
-                        let _ = FILE_LOGGER.set(WriteLogger::new(filter_level, config, file));
+                        let _ = FILE_LOGGER.set(core_log::new_file_logger(file, filter_level));
                         return;
                     }
                     Err(_) if std::time::Instant::now() < deadline => {

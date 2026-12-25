@@ -91,13 +91,13 @@ pub fn hook_sqlite(interceptor: &Interceptor, handle: usize) {
         if !open_addr.is_null() {
             if let Ok(orig) = interceptor.hook(open_addr as usize, sqlite3_open_v2_hook as *const () as usize) {
                 ORIG_SQLITE3_OPEN_V2 = Some(std::mem::transmute(orig));
-                info!("Successfully hooked native sqlite3_open_v2 (Android)");
+                debug!("Successfully hooked native sqlite3_open_v2 (Android)");
             }
         }
         if !key_addr.is_null() {
             if let Ok(orig) = interceptor.hook(key_addr as usize, sqlite3_key_hook as *const () as usize) {
                 ORIG_SQLITE3_KEY = Some(std::mem::transmute(orig));
-                info!("Successfully hooked native sqlite3_key (Android)");
+                debug!("Successfully hooked native sqlite3_key (Android)");
             }
         }
     }
