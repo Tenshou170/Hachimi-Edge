@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use crate::{
     core::{capabilities::{self, Capability}, gui, utils::{clear_il2cpp_list, race_seek_seh, race_seek_stage}},
     il2cpp::{
@@ -326,11 +326,21 @@ pub fn playback_gated(race_manager: *mut Il2CppObject) -> bool {
 // crash (il2cpp objects are not thread-safe). The cache is refreshed once per
 // frame from GameSystem::Update (il2cpp thread) and only read elsewhere.
 static PLAYBACK_GATED_CACHE: AtomicBool = AtomicBool::new(false);
+static PLAYING_CUT_IN_CACHE: AtomicBool = AtomicBool::new(false);
 static IS_PAUSED: AtomicBool = AtomicBool::new(false);
+static RACE_MANAGER_FINISHED: AtomicBool = AtomicBool::new(false);
+static IS_REPLAY_READY: AtomicBool = AtomicBool::new(false);
+static REPLAY_TOTAL_TIME: AtomicU32 = AtomicU32::new(0);
+static REPLAY_CUR_TIME: AtomicU32 = AtomicU32::new(0);
 
 pub fn clear_cache() {
     PLAYBACK_GATED_CACHE.store(false, Ordering::Release);
+    PLAYING_CUT_IN_CACHE.store(false, Ordering::Release);
     IS_PAUSED.store(false, Ordering::Release);
+    RACE_MANAGER_FINISHED.store(false, Ordering::Release);
+    IS_REPLAY_READY.store(false, Ordering::Release);
+    REPLAY_TOTAL_TIME.store(0, Ordering::Release);
+    REPLAY_CUR_TIME.store(0, Ordering::Release);
 }
 
 pub fn refresh_playback_gated_cache() {
@@ -339,15 +349,43 @@ pub fn refresh_playback_gated_cache() {
         return;
     }
     let race_manager = RaceManager::instance();
-    if race_manager.is_null()
-        || RaceManager::get_RaceInfo(race_manager).is_null()
-        || RaceManager::get__horseManager(race_manager).is_null()
-    {
+    if race_manager.is_null() {
         clear_cache();
         return;
     }
+    let horse_manager = RaceManager::get__horseManager(race_manager);
+    if RaceManager::get_RaceInfo(race_manager).is_null() || horse_manager.is_null() {
+        clear_cache();
+        return;
+    }
+    let manager_finished = RaceManager::is_race_finished(race_manager);
+    RACE_MANAGER_FINISHED.store(manager_finished, Ordering::Release);
+    let playing_cut_in = get_IsPlayingCutIn(race_manager);
+    PLAYING_CUT_IN_CACHE.store(playing_cut_in, Ordering::Release);
     IS_PAUSED.store(IsPaused(race_manager), Ordering::Release);
-    PLAYBACK_GATED_CACHE.store(playback_gated(race_manager), Ordering::Release);
+    PLAYBACK_GATED_CACHE.store(
+        HorseRaceInfo::is_start_dash_instance(race_manager) || playing_cut_in,
+        Ordering::Release,
+    );
+
+    if !manager_finished && RaceHorseManagerReplay::is_replay_manager(horse_manager) {
+        let reader = RaceHorseManagerReplay::get__reader(horse_manager);
+        if !reader.is_null() {
+            let total = RaceSimulateReader::GetLastFrameTime(reader);
+            if total.is_finite() && total > 0.0 && total <= MAX_RACE_SECS {
+                REPLAY_TOTAL_TIME.store(total.to_bits(), Ordering::Release);
+                let cur = RaceSimulateReader::get__curTime(reader);
+                if cur.is_finite() && cur >= 0.0 {
+                    REPLAY_CUR_TIME.store(cur.to_bits(), Ordering::Release);
+                }
+                IS_REPLAY_READY.store(true, Ordering::Release);
+                return;
+            }
+        }
+    }
+    IS_REPLAY_READY.store(false, Ordering::Release);
+    REPLAY_TOTAL_TIME.store(0, Ordering::Release);
+    REPLAY_CUR_TIME.store(0, Ordering::Release);
 }
 
 /// Thread-safe read of the playback gating state for GUI-thread callers.
@@ -355,9 +393,34 @@ pub fn playback_gated_cached() -> bool {
     PLAYBACK_GATED_CACHE.load(Ordering::Acquire)
 }
 
+/// Thread-safe read of whether a cut-in is currently playing.
+pub fn is_playing_cut_in_cached() -> bool {
+    PLAYING_CUT_IN_CACHE.load(Ordering::Acquire)
+}
+
 /// Thread-safe read of the cached race pause state for GUI-thread callers.
 pub fn is_paused() -> bool {
     IS_PAUSED.load(Ordering::Acquire)
+}
+
+/// Thread-safe read of the cached `RaceManager::is_race_finished` state.
+pub fn is_race_manager_finished() -> bool {
+    RACE_MANAGER_FINISHED.load(Ordering::Acquire)
+}
+
+/// Thread-safe read of whether replay reader data is live and valid for the slider.
+pub fn is_replay_ready() -> bool {
+    IS_REPLAY_READY.load(Ordering::Acquire)
+}
+
+/// Thread-safe read of cached `RaceSimulateReader::GetLastFrameTime`.
+pub fn replay_total_time_cached() -> f32 {
+    f32::from_bits(REPLAY_TOTAL_TIME.load(Ordering::Acquire))
+}
+
+/// Thread-safe read of cached `RaceSimulateReader::get__curTime`.
+pub fn replay_cur_time_cached() -> f32 {
+    f32::from_bits(REPLAY_CUR_TIME.load(Ordering::Acquire))
 }
 
 pub fn toggle_playback() {

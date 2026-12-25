@@ -161,6 +161,7 @@ static FREE_CAMERA_TOUCH_CONTROLS_OPEN: AtomicBool = AtomicBool::new(false);
 static FREE_CAMERA_TOUCH_RIGHT_TOP: AtomicU32 = AtomicU32::new(0);
 
 pub static RACE_SLIDER_DRAGGING: AtomicBool = AtomicBool::new(false);
+static RACE_SLIDER_START_REQUESTED: AtomicBool = AtomicBool::new(false);
 static RACE_SLIDER_PENDING: AtomicBool = AtomicBool::new(false);
 static RACE_SLIDER_TARGET_TIME: AtomicU32 = AtomicU32::new(0);
 static RACE_SLIDER_END_REQUESTED: AtomicBool = AtomicBool::new(false);
@@ -186,6 +187,7 @@ pub fn reset_race_slider() {
     IS_CONSUMING_INPUT.store(false, atomic::Ordering::Release);
     WANTS_INPUT.store(false, atomic::Ordering::Release);
     RACE_SLIDER_DRAGGING.store(false, atomic::Ordering::Release);
+    RACE_SLIDER_START_REQUESTED.store(false, atomic::Ordering::Release);
     RACE_SLIDER_PENDING.store(false, atomic::Ordering::Release);
     RACE_SLIDER_END_REQUESTED.store(false, atomic::Ordering::Release);
     RACE_SLIDER_PAUSE_DEPTH.store(0, atomic::Ordering::Release);
@@ -201,8 +203,9 @@ pub fn reset_race_slider() {
 }
 
 pub fn race_slider_drain() {
-    use crate::il2cpp::hook::umamusume::{AudioManager, RaceManager, RaceManagerReplayBase};
+    use crate::il2cpp::hook::umamusume::{AudioManager, RaceManager, RaceManagerReplayBase, RaceSimulateReader};
 
+    let start_requested = RACE_SLIDER_START_REQUESTED.swap(false, atomic::Ordering::AcqRel);
     let end_requested = RACE_SLIDER_END_REQUESTED.swap(false, atomic::Ordering::AcqRel);
     let seek_pending = RACE_SLIDER_PENDING.swap(false, atomic::Ordering::AcqRel);
 
@@ -231,12 +234,27 @@ pub fn race_slider_drain() {
         }
     }
 
-    if !end_requested && !seek_pending { return; }
+    if !start_requested && !end_requested && !seek_pending { return; }
 
     if RaceManagerReplayBase::IsCutInPlayingOrReserved(race_manager) {
+        if start_requested { RACE_SLIDER_START_REQUESTED.store(true, atomic::Ordering::Release); }
         if seek_pending { RACE_SLIDER_PENDING.store(true, atomic::Ordering::Release); }
         if end_requested { RACE_SLIDER_END_REQUESTED.store(true, atomic::Ordering::Release); }
         return;
+    }
+
+    if start_requested {
+        let start_time = RaceSimulateReader::replay_cur_time(race_manager).unwrap_or(0.0);
+        RACE_SLIDER_DRAG_START_TIME.store(start_time.to_bits(), atomic::Ordering::Release);
+        RACE_SLIDER_LAST_APPLIED.store(start_time.to_bits(), atomic::Ordering::Release);
+        RACE_SLIDER_MUSIC_VALID.store(
+            AudioManager::race_slider_music_base(),
+            atomic::Ordering::Release,
+        );
+        if !RaceManagerReplayBase::IsPaused(race_manager) {
+            RaceManagerReplayBase::PauseRace(race_manager);
+            RACE_SLIDER_PAUSE_DEPTH.fetch_add(1, atomic::Ordering::AcqRel);
+        }
     }
 
     let mut settle_target: Option<f32> = None;
@@ -887,7 +905,7 @@ impl Gui {
     }
 
     pub fn race_slider_showing() -> bool {
-        use crate::il2cpp::hook::umamusume::{RaceHorseManagerBase, RaceManager, RaceManagerReplayBase, SceneManager};
+        use crate::il2cpp::hook::umamusume::{RaceHorseManagerBase, RaceManagerReplayBase, SceneManager};
         use crate::core::race_director;
 
         let config = Hachimi::instance().config.load();
@@ -898,6 +916,8 @@ impl Gui {
             || (!race_director::is_gate_open() && !is_dragging)
             || race_director::is_race_finished()
             || race_director::is_story_race()
+            || RaceManagerReplayBase::is_race_manager_finished()
+            || !RaceManagerReplayBase::is_replay_ready()
         {
             return false;
         }
@@ -906,16 +926,8 @@ impl Gui {
             return false;
         }
 
-        let race_manager = RaceManager::instance();
-        if race_manager.is_null()
-            || RaceManager::get__horseManager(race_manager).is_null()
-            || RaceManager::is_race_finished(race_manager)
-        {
-            return false;
-        }
-
         if !config.race_playback_slider_always && !is_dragging {
-            if !RaceManagerReplayBase::IsPaused(race_manager) {
+            if !RaceManagerReplayBase::is_paused() {
                 return false;
             }
         }
@@ -924,13 +936,11 @@ impl Gui {
     }
 
     fn run_race_slider(&mut self, ctx: &egui::Context) {
-        use crate::il2cpp::hook::umamusume::{
-            AudioManager, RaceHorseManagerReplay,
-            RaceManager, RaceManagerReplayBase, RaceSimulateReader,
-        };
+        use crate::il2cpp::hook::umamusume::RaceManagerReplayBase;
 
         if !Self::race_slider_showing() {
             RACE_SLIDER_DRAGGING.store(false, atomic::Ordering::Release);
+            RACE_SLIDER_START_REQUESTED.store(false, atomic::Ordering::Release);
             RACE_SLIDER_PENDING.store(false, atomic::Ordering::Release);
             RACE_SLIDER_END_REQUESTED.store(false, atomic::Ordering::Release);
             RACE_SLIDER_PAUSE_DEPTH.store(0, atomic::Ordering::Release);
@@ -945,18 +955,7 @@ impl Gui {
             return;
         }
 
-        let race_manager = RaceManager::instance();
-        if race_manager.is_null() || RaceManager::is_race_finished(race_manager) { return; }
-
-        let horse_manager = RaceManager::get__horseManager(race_manager);
-        if horse_manager.is_null() { return; }
-
-        if !RaceHorseManagerReplay::is_replay_manager(horse_manager) { return; }
-
-        let reader = RaceHorseManagerReplay::get__reader(horse_manager);
-        if reader.is_null() { return; }
-
-        let total = RaceSimulateReader::GetLastFrameTime(reader);
+        let total = RaceManagerReplayBase::replay_total_time_cached();
         // Never trust a garbage total as the seek range: a transiently bogus value
         // here previously widened the slider past the finish line (and NaN slipped
         // through the old `total <= 0.0` check).
@@ -972,7 +971,7 @@ impl Gui {
             (total - 0.5).max(0.0)
         };
 
-        let cut_in_playing = RaceManagerReplayBase::get_IsPlayingCutIn(race_manager);
+        let cut_in_playing = RaceManagerReplayBase::is_playing_cut_in_cached();
         let interactable = !cut_in_playing;
 
         if RACE_SLIDER_DRAGGING.load(atomic::Ordering::Acquire) && !interactable {
@@ -983,7 +982,7 @@ impl Gui {
         let mut current = if RACE_SLIDER_PENDING.load(atomic::Ordering::Acquire) {
             f32::from_bits(RACE_SLIDER_TARGET_TIME.load(atomic::Ordering::Acquire))
         } else {
-            RaceSimulateReader::get__curTime(reader)
+            RaceManagerReplayBase::replay_cur_time_cached()
         };
         if !current.is_finite() || current < 0.0 {
             current = 0.0;
@@ -1102,21 +1101,7 @@ impl Gui {
                             };
 
                             if res.drag_started() {
-                                let race_manager = RaceManager::instance();
-                                if race_manager.is_null() || RaceManager::is_race_finished(race_manager) { return; }
-                                let start_time = RaceSimulateReader::replay_cur_time(race_manager).unwrap_or(0.0);
-
-                                RACE_SLIDER_DRAG_START_TIME.store(start_time.to_bits(), atomic::Ordering::Release);
-                                RACE_SLIDER_LAST_APPLIED.store(start_time.to_bits(), atomic::Ordering::Release);
-                                RACE_SLIDER_MUSIC_VALID.store(
-                                    AudioManager::race_slider_music_base(),
-                                    atomic::Ordering::Release,
-                                );
-
-                                if !RaceManagerReplayBase::IsPaused(race_manager) {
-                                    RaceManagerReplayBase::PauseRace(race_manager);
-                                    RACE_SLIDER_PAUSE_DEPTH.fetch_add(1, atomic::Ordering::AcqRel);
-                                }
+                                RACE_SLIDER_START_REQUESTED.store(true, atomic::Ordering::Release);
                                 RACE_SLIDER_DRAGGING.store(true, atomic::Ordering::Release);
                             }
 
@@ -1145,43 +1130,29 @@ impl Gui {
     }
 
     pub fn race_playback_button_showing() -> bool {
-        use crate::il2cpp::hook::umamusume::{RaceHorseManagerBase, RaceManager, SceneManager};
+        use crate::il2cpp::hook::umamusume::{RaceHorseManagerBase, RaceManagerReplayBase, SceneManager};
         use crate::core::race_director;
 
         let config = Hachimi::instance().config.load();
-        if !config.race_playback_slider
-            || !config.race_playback_button
-            || !RaceHorseManagerBase::is_race_active()
-            || !race_director::is_gate_open()
-            || race_director::is_race_finished()
-            || race_director::is_story_race()
-        {
-            return false;
-        }
-
-        if !SceneManager::is_race_scene_family() {
-            return false;
-        }
-
-        let race_manager = RaceManager::instance();
-        if race_manager.is_null() || RaceManager::get__horseManager(race_manager).is_null() {
-            return false;
-        }
-
-        !RaceManager::is_race_finished(race_manager)
+        config.race_playback_slider
+            && config.race_playback_button
+            && RaceHorseManagerBase::is_race_active()
+            && race_director::is_gate_open()
+            && !race_director::is_race_finished()
+            && !race_director::is_story_race()
+            && !RaceManagerReplayBase::is_race_manager_finished()
+            && RaceManagerReplayBase::is_replay_ready()
+            && SceneManager::is_race_scene_family()
     }
 
     fn run_race_playback_button(ctx: &egui::Context) {
-        use crate::il2cpp::hook::umamusume::{RaceManager, RaceManagerReplayBase};
+        use crate::il2cpp::hook::umamusume::RaceManagerReplayBase;
 
         if !Self::race_playback_button_showing() {
             // Reset the fade timer so the button starts fully visible next time.
             ctx.data_mut(|d| d.insert_temp(egui::Id::new("race_playback_btn_activity"), std::time::Instant::now()));
             return;
         }
-
-        let race_manager = RaceManager::instance();
-        if race_manager.is_null() { return; }
 
         let scale = get_scale(ctx);
         let screen = ctx.viewport_rect();
