@@ -172,5 +172,7 @@ pub fn init(umamusume: *const Il2CppImage) {
     }
 
     let Setup_addr = get_method_addr(PartsCharacterProperList, c"Setup", 2);
-    new_hook!(Setup_addr, Setup);
+    if Setup_addr != 0 {
+        new_hook!(Setup_addr, Setup);
+    }
 }

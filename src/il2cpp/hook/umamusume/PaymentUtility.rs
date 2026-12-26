@@ -11,22 +11,24 @@ type StartPurchaseFn = extern "C" fn(this: *mut Il2CppObject, store_product_id: 
 extern "C" fn StartPurchase(this: *mut Il2CppObject, store_product_id: *mut Il2CppString, is_alert_agree: bool) {
     // check it again cuz it might change later
     if steamworks::is_overlay_conflicting(&Hachimi::instance()) {
-        let mut gui = Gui::instance().unwrap().lock().unwrap();
-        gui.show_window(Box::new(SimpleYesNoDialog::new(
-            &t!("steam_overlay_conflict_dialog.title"),
-            &t!("steam_overlay_conflict_dialog.content"),
-            |yes| {
-                if yes {
-                    let hachimi = Hachimi::instance();
-                    let mut config = hachimi.config.load().as_ref().clone();
-                    config.disable_gui_once = true;
-                    _ = hachimi.save_and_reload_config(config);
-                    unsafe {
-                        _ = PostMessageW(Some(wnd_hook::get_target_hwnd()), WM_CLOSE, WPARAM(0), LPARAM(0));
+        if let Some(gui_mutex) = Gui::instance() {
+            let mut gui = gui_mutex.lock().unwrap_or_else(|e| e.into_inner());
+            gui.show_window(Box::new(SimpleYesNoDialog::new(
+                &t!("steam_overlay_conflict_dialog.title"),
+                &t!("steam_overlay_conflict_dialog.content"),
+                |yes| {
+                    if yes {
+                        let hachimi = Hachimi::instance();
+                        let mut config = hachimi.config.load().as_ref().clone();
+                        config.disable_gui_once = true;
+                        _ = hachimi.save_and_reload_config(config);
+                        unsafe {
+                            _ = PostMessageW(Some(wnd_hook::get_target_hwnd()), WM_CLOSE, WPARAM(0), LPARAM(0));
+                        }
                     }
                 }
-            }
-        )));
+            )));
+        }
     }
     get_orig_fn!(StartPurchase, StartPurchaseFn)(this, store_product_id, is_alert_agree);
 }
@@ -40,6 +42,7 @@ pub fn init(umamusume: *const Il2CppImage) {
     get_class_or_return!(umamusume, Gallop, PaymentUtility);
 
     let StartPurchase_addr = get_method_addr(PaymentUtility, c"StartPurchase", 2);
-
-    new_hook!(StartPurchase_addr, StartPurchase);
+    if StartPurchase_addr != 0 {
+        new_hook!(StartPurchase_addr, StartPurchase);
+    }
 }

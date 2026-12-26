@@ -9,7 +9,11 @@ use super::Connection::SELECT_QUERIES;
  */
 type BindIntFn = extern "C" fn(this: *mut Il2CppObject, idx: i32, value: i32) -> bool;
 extern "C" fn BindInt(this: *mut Il2CppObject, idx: i32, value: i32) -> bool {
-    if let Some(query) = SELECT_QUERIES.lock().unwrap().get_mut(&(this as usize)) {
+    if let Some(query) = SELECT_QUERIES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get_mut(&(this as usize))
+    {
         query.bind_int(idx, value);
     }
     get_orig_fn!(BindInt, BindIntFn)(this, idx, value)

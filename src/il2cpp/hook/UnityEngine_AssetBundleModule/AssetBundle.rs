@@ -135,7 +135,10 @@ type LoadFromFileInternalFn = extern "C" fn(path: *mut Il2CppString, crc: u32, o
 static mut LOAD_FROM_FILE_INTERNAL: Option<LoadFromFileInternalFn> = None;
 
 pub fn LoadFromFile_Internal_orig(path: *mut Il2CppString, crc: u32, offset: u64) -> *mut Il2CppObject {
-    unsafe { LOAD_FROM_FILE_INTERNAL.unwrap()(path, crc, offset) }
+    let Some(orig) = (unsafe { LOAD_FROM_FILE_INTERNAL }) else {
+        return std::ptr::null_mut();
+    };
+    orig(path, crc, offset)
 }
 
 pub fn init(_UnityEngine_AssetBundleModule: *const Il2CppImage) {
@@ -148,8 +151,14 @@ pub fn init(_UnityEngine_AssetBundleModule: *const Il2CppImage) {
     let LoadFromFile_Internal_addr = il2cpp_resolve_icall(
         c"UnityEngine.AssetBundle::LoadFromFile_Internal(System.String,System.UInt32,System.UInt64)".as_ptr()
     );
-    unsafe { LOAD_FROM_FILE_INTERNAL = Some(std::mem::transmute(LoadFromFile_Internal_addr)); }
+    if LoadFromFile_Internal_addr != 0 {
+        unsafe { LOAD_FROM_FILE_INTERNAL = Some(std::mem::transmute(LoadFromFile_Internal_addr)); }
+    }
 
-    new_hook!(LoadAsset_Internal_addr, LoadAsset_Internal);
-    new_hook!(LoadAssetAsync_Internal_addr, LoadAssetAsync_Internal);
+    if LoadAsset_Internal_addr != 0 {
+        new_hook!(LoadAsset_Internal_addr, LoadAsset_Internal);
+    }
+    if LoadAssetAsync_Internal_addr != 0 {
+        new_hook!(LoadAssetAsync_Internal_addr, LoadAssetAsync_Internal);
+    }
 }

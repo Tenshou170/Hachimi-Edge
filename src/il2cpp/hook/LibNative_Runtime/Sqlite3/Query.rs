@@ -4,7 +4,11 @@ use super::Connection::SELECT_QUERIES;
 
 type GetTextFn = extern "C" fn(this: *mut Il2CppObject, idx: i32) -> *mut Il2CppString;
 pub extern "C" fn GetText(this: *mut Il2CppObject, idx: i32) -> *mut Il2CppString {
-    if let Some(query) = SELECT_QUERIES.lock().unwrap().get(&(this as usize)) {
+    if let Some(query) = SELECT_QUERIES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&(this as usize))
+    {
         return query.get_text(this, idx).unwrap_or_else(|| get_orig_fn!(GetText, GetTextFn)(this, idx));
     }
     get_orig_fn!(GetText, GetTextFn)(this, idx)
@@ -12,7 +16,10 @@ pub extern "C" fn GetText(this: *mut Il2CppObject, idx: i32) -> *mut Il2CppStrin
 
 type DisposeFn = extern "C" fn(this: *mut Il2CppObject);
 pub extern "C" fn Dispose(this: *mut Il2CppObject) {
-    SELECT_QUERIES.lock().unwrap().remove(&(this as usize));
+    SELECT_QUERIES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .remove(&(this as usize));
     get_orig_fn!(Dispose, DisposeFn)(this);
 }
 

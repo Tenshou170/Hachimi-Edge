@@ -672,7 +672,7 @@ extern "system" fn wnd_proc(hwnd: HWND, umsg: c_uint, wparam: WPARAM, lparam: LP
                     let hotkey_vk = Hachimi::instance().config.load().windows.hide_ingame_ui_hotkey_bind;
 
                     if unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetKeyState(hotkey_vk as i32) < 0 } {
-                        if let Some(mut gui) = Gui::instance().map(|m| m.lock().unwrap()) {
+                        if let Some(mut gui) = Gui::instance().map(|m| m.lock().unwrap_or_else(|e| e.into_inner())) {
                             gui.set_consuming_input(false);
                         }
                         return LRESULT(0); 
@@ -680,7 +680,7 @@ extern "system" fn wnd_proc(hwnd: HWND, umsg: c_uint, wparam: WPARAM, lparam: LP
                 }
 
                 if current_key == Hachimi::instance().config.load().windows.menu_open_key {
-                    let Some(mut gui) = Gui::instance().map(|m| m.lock().unwrap()) else {
+                    let Some(mut gui) = Gui::instance().map(|m| m.lock().unwrap_or_else(|e| e.into_inner())) else {
                         return unsafe { orig_fn(hwnd, umsg, wparam, lparam) };
                     };
                     gui.toggle_menu();
@@ -814,7 +814,7 @@ extern "system" fn wnd_proc(hwnd: HWND, umsg: c_uint, wparam: WPARAM, lparam: LP
 
             if (wparam.0 & 0xFFFF) != WA_INACTIVE as usize {
                 std::thread::spawn(move || {
-                    if let Some(gui) = Gui::instance().map(|m| m.lock().unwrap()) {
+                    if let Some(gui) = Gui::instance().map(|m| m.lock().unwrap_or_else(|e| e.into_inner())) {
                         if gui.context.wants_keyboard_input() {
                             Thread::main_thread().schedule(|| {
                                 crate::il2cpp::hook::UnityEngine_InputLegacyModule::Input::set_imeCompositionMode(1);

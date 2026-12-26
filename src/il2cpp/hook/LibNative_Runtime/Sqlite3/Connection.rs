@@ -66,12 +66,17 @@ fn parse_query(query: *mut Il2CppObject, sql: *const Il2CppString) {
     let sql_str = unsafe { (*sql).as_utf16str() }.to_string();
 
     // Check the template cache first — avoid re-parsing the same SQL string.
-    {
-        let cache = QUERY_TEMPLATE_CACHE.lock().unwrap();
-        if let Some(factory) = cache.get(&sql_str) {
-            SELECT_QUERIES.lock().unwrap().insert(query as usize, factory());
-            return;
-        }
+    let cached_state = QUERY_TEMPLATE_CACHE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&sql_str)
+        .map(|factory| factory());
+    if let Some(state) = cached_state {
+        SELECT_QUERIES
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(query as usize, state);
+        return;
     }
 
     // parse the sql string
@@ -142,8 +147,14 @@ fn parse_query(query: *mut Il2CppObject, sql: *const Il2CppString) {
         });
 
         let query_state = factory();
-        QUERY_TEMPLATE_CACHE.lock().unwrap().insert(sql_str, factory);
-        SELECT_QUERIES.lock().unwrap().insert(query as usize, query_state);
+        QUERY_TEMPLATE_CACHE
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(sql_str, factory);
+        SELECT_QUERIES
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(query as usize, query_state);
     }
 }
 
