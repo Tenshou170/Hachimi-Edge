@@ -452,6 +452,8 @@ pub(super) struct VkEguiOverlay {
     desc_pool: vk::DescriptorPool,
     set_layout: vk::DescriptorSetLayout,
     pipe_layout: vk::PipelineLayout,
+    buffer_copy_offset_align: usize,
+    pub(super) max_texture_side: usize,
     samplers: HashMap<SamplerKey, vk::Sampler>,
     pipelines_by_fmt: HashMap<vk::Format, FormatPipeline>,
     textures: HashMap<egui::TextureId, EguiTexture>,
@@ -459,7 +461,11 @@ pub(super) struct VkEguiOverlay {
 }
 
 impl VkEguiOverlay {
-    pub(super) fn new(device: &ash::Device) -> Option<Self> {
+    pub(super) fn new(
+        device: &ash::Device,
+        optimal_buffer_copy_offset_alignment: vk::DeviceSize,
+        max_image_dimension2_d: u32,
+    ) -> Option<Self> {
         let pool_size = vk::DescriptorPoolSize::default()
             .ty(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
             .descriptor_count(512);
@@ -503,10 +509,18 @@ impl VkEguiOverlay {
         };
 
         info!("Vulkan egui overlay resources initialized");
+        let buffer_copy_offset_align = (optimal_buffer_copy_offset_alignment as usize)
+            .max(16)
+            .next_power_of_two();
+        // Cap at 8192 so we avoid the default 2048 atlas overflow on high-DPI phones
+        // without risking excessive VRAM usage on 16K-capable GPUs.
+        let max_texture_side = (max_image_dimension2_d as usize).clamp(2048, 8192);
         Some(Self {
             desc_pool,
             set_layout,
             pipe_layout,
+            buffer_copy_offset_align,
+            max_texture_side,
             samplers: HashMap::new(),
             pipelines_by_fmt: HashMap::new(),
             textures: HashMap::new(),
@@ -871,7 +885,8 @@ impl VkEguiOverlay {
                 )
             };
 
-            let aligned_offset = ((staged_bytes.len() + 15) & !15) as vk::DeviceSize;
+            let align = self.buffer_copy_offset_align;
+            let aligned_offset = ((staged_bytes.len() + align - 1) & !(align - 1)) as vk::DeviceSize;
             staged_bytes.resize(aligned_offset as usize, 0);
             staged_bytes.extend_from_slice(raw_bytes);
 

@@ -130,6 +130,8 @@ extern "C" fn IDXGISwapChain_Present(this: *mut c_void, sync_interval: c_uint, f
         ));
     }
 
+    // D3D11 supports up to 16384; cap at 8192 to avoid the default 2048 font atlas overflow.
+    gui.input.max_texture_side = Some(8192);
     gui.set_screen_size(width, height);
 
     // Run and render the GUI

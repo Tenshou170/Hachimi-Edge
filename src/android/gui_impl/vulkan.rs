@@ -2725,7 +2725,12 @@ extern "C" fn vkCreateDevice_hook(
                     dev,
                 );
                 if let Some(shared) = VkShared::new(&instance, physical_device, ash_dev) {
-                    let egui_overlay = super::vulkan_egui::VkEguiOverlay::new(&shared.device);
+                    let phys_props = instance.get_physical_device_properties(physical_device);
+                    let egui_overlay = super::vulkan_egui::VkEguiOverlay::new(
+                        &shared.device,
+                        phys_props.limits.optimal_buffer_copy_offset_alignment,
+                        phys_props.limits.max_image_dimension2_d,
+                    );
                     if let Ok(mut guard) = VK_ENGINE.lock() {
                         if let Some(mut old) = guard.take() {
                             old.destroy();
@@ -3240,7 +3245,7 @@ extern "C" fn vkQueuePresentKHR_hook(
         }
     }
 
-    let logical_size = {
+    let (logical_size, max_texture_side) = {
         let Ok(guard) = VK_ENGINE.lock() else {
             return unsafe { orig(queue, p_present_info) };
         };
@@ -3253,25 +3258,29 @@ extern "C" fn vkQueuePresentKHR_hook(
         let Some(sc) = overlay.swapchains.get(&swapchain_raw) else {
             return unsafe { orig(queue, p_present_info) };
         };
-        super::vulkan_egui::logical_extent_for_transform(sc.extent, sc.pre_transform)
+        (
+            super::vulkan_egui::logical_extent_for_transform(sc.extent, sc.pre_transform),
+            overlay.max_texture_side,
+        )
     };
 
-    let (output, clipped) = {
+    let (textures_delta, pixels_per_point, clipped) = {
         let mut gui = crate::core::Gui::instance_or_init("android.menu_open_key")
             .lock()
-            .unwrap();
+            .unwrap_or_else(|e| e.into_inner());
         if gui.start_time.elapsed().as_secs_f32() < 1.0 || gui.is_empty() {
             return unsafe { orig(queue, p_present_info) };
         }
+        gui.input.max_texture_side = Some(max_texture_side);
         gui.set_screen_size(logical_size.0 as i32, logical_size.1 as i32);
         let output = gui.run();
         let clipped = gui
             .context
-            .tessellate(output.shapes.clone(), output.pixels_per_point);
-        (output, clipped)
+            .tessellate(output.shapes, output.pixels_per_point);
+        (output.textures_delta, output.pixels_per_point, clipped)
     };
 
-    if clipped.is_empty() && output.textures_delta.is_empty() {
+    if clipped.is_empty() && textures_delta.is_empty() {
         return unsafe { orig(queue, p_present_info) };
     }
 
@@ -3313,9 +3322,9 @@ extern "C" fn vkQueuePresentKHR_hook(
             swapchain_raw,
             image_index,
             wait_sems,
-            output.pixels_per_point,
+            pixels_per_point,
             &clipped,
-            &output.textures_delta,
+            &textures_delta,
         )
     };
 

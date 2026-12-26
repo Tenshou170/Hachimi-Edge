@@ -80,6 +80,11 @@ extern "C" fn eglSwapBuffers(display: EGLDisplay, surface: EGLSurface) -> EGLBoo
                     eglQuerySurface(display, surface, EGL_WIDTH, &mut width);
                     eglQuerySurface(display, surface, EGL_HEIGHT, &mut height);
 
+                    gui.input.max_texture_side = Some(
+                        MAX_TEXTURE_SIDE
+                            .load(std::sync::atomic::Ordering::Acquire)
+                            .clamp(2048, 8192),
+                    );
                     gui.set_screen_size(width, height);
                     let output = gui.run();
 
@@ -175,6 +180,7 @@ extern "C" fn eglSwapBuffers(display: EGLDisplay, surface: EGLSurface) -> EGLBoo
 }
 
 static LAST_EGL_CONTEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static MAX_TEXTURE_SIDE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(2048);
 static mut PAINTER: Option<egui_glow::Painter> = None;
 
 pub fn has_gl_context() -> bool {
@@ -212,6 +218,9 @@ fn init_painter(context: *mut c_void) -> Result<&'static mut egui_glow::Painter,
     let renderer = unsafe { gl.get_parameter_string(glow::RENDERER) };
     let version = unsafe { gl.get_parameter_string(glow::VERSION) };
     let max_tex = unsafe { gl.get_parameter_i32(glow::MAX_TEXTURE_SIZE) };
+    if max_tex > 0 {
+        MAX_TEXTURE_SIDE.store(max_tex as usize, std::sync::atomic::Ordering::Release);
+    }
     let painter = egui_glow::Painter::new(gl, "", None, false)?;
     unsafe {
         PAINTER = Some(painter);
