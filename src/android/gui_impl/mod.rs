@@ -14,7 +14,6 @@ pub fn init() {
         Some(SystemInfo::GRAPHICS_DEVICE_TYPE_VULKAN) => {
             log::info!("Graphics device type: Vulkan — enabling Vulkan GUI hook");
             vulkan::init();
-            render_hook::init();
         }
         Some(other) => {
             log::info!("Graphics device type: {} — disabling Vulkan GUI hook", other);

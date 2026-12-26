@@ -105,29 +105,42 @@ extern "C" fn eglSwapBuffers(display: EGLDisplay, surface: EGLSurface) -> EGLBoo
                         let prev_texture = get_binding_parameter(&gl, glow::TEXTURE_BINDING_2D, glow::NativeTexture);
                         let prev_active_texture = unsafe { gl.get_parameter_i32(glow::ACTIVE_TEXTURE) as _ };
                         let prev_unpack_align = unsafe { gl.get_parameter_i32(glow::UNPACK_ALIGNMENT) };
-                        let prev_unpack_row_length = unsafe { gl.get_parameter_i32(glow::UNPACK_ROW_LENGTH) };
-                        let prev_unpack_skip_pixels = unsafe { gl.get_parameter_i32(glow::UNPACK_SKIP_PIXELS) };
-                        let prev_unpack_skip_rows = unsafe { gl.get_parameter_i32(glow::UNPACK_SKIP_ROWS) };
-                        let prev_unpack_buffer = get_binding_parameter(&gl, glow::PIXEL_UNPACK_BUFFER_BINDING, glow::NativeBuffer);
+                        let is_gles3 = gl.version().major >= 3;
+                        let (prev_unpack_row_length, prev_unpack_skip_pixels, prev_unpack_skip_rows, prev_unpack_buffer) = if is_gles3 {
+                            unsafe {
+                                (
+                                    gl.get_parameter_i32(glow::UNPACK_ROW_LENGTH),
+                                    gl.get_parameter_i32(glow::UNPACK_SKIP_PIXELS),
+                                    gl.get_parameter_i32(glow::UNPACK_SKIP_ROWS),
+                                    get_binding_parameter(&gl, glow::PIXEL_UNPACK_BUFFER_BINDING, glow::NativeBuffer),
+                                )
+                            }
+                        } else {
+                            (0, 0, 0, None)
+                        };
 
                         // Ensure clean pixel unpack state before egui_glow uploads font/texture deltas.
                         unsafe {
-                            gl.bind_buffer(glow::PIXEL_UNPACK_BUFFER, None);
                             gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
-                            gl.pixel_store_i32(glow::UNPACK_ROW_LENGTH, 0);
-                            gl.pixel_store_i32(glow::UNPACK_SKIP_PIXELS, 0);
-                            gl.pixel_store_i32(glow::UNPACK_SKIP_ROWS, 0);
+                            if is_gles3 {
+                                gl.bind_buffer(glow::PIXEL_UNPACK_BUFFER, None);
+                                gl.pixel_store_i32(glow::UNPACK_ROW_LENGTH, 0);
+                                gl.pixel_store_i32(glow::UNPACK_SKIP_PIXELS, 0);
+                                gl.pixel_store_i32(glow::UNPACK_SKIP_ROWS, 0);
+                            }
                         }
 
                         painter.paint_and_update_textures(dimensions, output.pixels_per_point, &clipped_primitives, &output.textures_delta);
 
                         // Restore state
                         unsafe {
-                            gl.bind_buffer(glow::PIXEL_UNPACK_BUFFER, prev_unpack_buffer);
                             gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, prev_unpack_align);
-                            gl.pixel_store_i32(glow::UNPACK_ROW_LENGTH, prev_unpack_row_length);
-                            gl.pixel_store_i32(glow::UNPACK_SKIP_PIXELS, prev_unpack_skip_pixels);
-                            gl.pixel_store_i32(glow::UNPACK_SKIP_ROWS, prev_unpack_skip_rows);
+                            if is_gles3 {
+                                gl.bind_buffer(glow::PIXEL_UNPACK_BUFFER, prev_unpack_buffer);
+                                gl.pixel_store_i32(glow::UNPACK_ROW_LENGTH, prev_unpack_row_length);
+                                gl.pixel_store_i32(glow::UNPACK_SKIP_PIXELS, prev_unpack_skip_pixels);
+                                gl.pixel_store_i32(glow::UNPACK_SKIP_ROWS, prev_unpack_skip_rows);
+                            }
                             gl.bind_buffer(glow::ARRAY_BUFFER, prev_vbo);
                             gl.bind_vertex_array(prev_vao);
                             if prev_enable_scissor_test { gl.enable(glow::SCISSOR_TEST) } else { gl.disable(glow::SCISSOR_TEST) }
@@ -139,8 +152,8 @@ extern "C" fn eglSwapBuffers(display: EGLDisplay, surface: EGLSurface) -> EGLBoo
                             if prev_program.is_none() || gl.is_program(prev_program.unwrap()) {
                                 gl.use_program(prev_program);
                             }
-                            gl.bind_texture(glow::TEXTURE_2D, prev_texture);
                             gl.active_texture(prev_active_texture);
+                            gl.bind_texture(glow::TEXTURE_2D, prev_texture);
                         }
                     }
                 }
@@ -196,10 +209,16 @@ fn init_painter(context: *mut c_void) -> Result<&'static mut egui_glow::Painter,
     }
 
     let gl = Arc::new(init_gl());
+    let renderer = unsafe { gl.get_parameter_string(glow::RENDERER) };
+    let version = unsafe { gl.get_parameter_string(glow::VERSION) };
+    let max_tex = unsafe { gl.get_parameter_i32(glow::MAX_TEXTURE_SIZE) };
     let painter = egui_glow::Painter::new(gl, "", None, false)?;
     unsafe {
         PAINTER = Some(painter);
-        info!("Painter initialized for EGLContext {:#x}", ctx_usize);
+        info!(
+            "Painter initialized for EGLContext {:#x} (renderer='{}', version='{}', max_tex={})",
+            ctx_usize, renderer, version, max_tex
+        );
         Ok(PAINTER.as_mut().unwrap())
     }
 }
