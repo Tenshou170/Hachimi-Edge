@@ -38,13 +38,28 @@ static mut ORIG_SQLITE3_OPEN_V2: Option<extern "C" fn(*const i8, *mut *mut std::
 static mut ORIG_SQLITE3_KEY: Option<extern "C" fn(*mut std::ffi::c_void, *const std::ffi::c_void, i32) -> i32> = None;
 
 extern "C" fn sqlite3_open_v2_hook(filename: *const i8, pp_db: *mut *mut std::ffi::c_void, flags: i32, z_vfs: *const i8) -> i32 {
-    let result = unsafe { ORIG_SQLITE3_OPEN_V2.unwrap()(filename, pp_db, flags, z_vfs) };
-    if result == 0 && !pp_db.is_null() {
-        if AUTO_UNLOCK_NEXT_DB.swap(false, Ordering::Relaxed) {
-            let raw_key = RETRIEVED_RAW_KEY.lock().unwrap();
-            if !raw_key.is_empty() {
-                let db_ptr = unsafe { *pp_db };
-                unsafe { ORIG_SQLITE3_KEY.unwrap()(db_ptr, raw_key.as_ptr() as *const std::ffi::c_void, raw_key.len() as i32) };
+    let Some(orig_open) = (unsafe { ORIG_SQLITE3_OPEN_V2 }) else {
+        return -1;
+    };
+    let result = orig_open(filename, pp_db, flags, z_vfs);
+    if result == 0 && !pp_db.is_null() && AUTO_UNLOCK_NEXT_DB.load(Ordering::Acquire) {
+        let is_meta_db = if !filename.is_null() {
+            unsafe { std::ffi::CStr::from_ptr(filename as *const std::ffi::c_char) }
+                .to_str()
+                .map(|s| s == "meta" || s.ends_with("/meta") || s.ends_with("\\meta"))
+                .unwrap_or(false)
+        } else {
+            false
+        };
+        if is_meta_db && AUTO_UNLOCK_NEXT_DB.swap(false, Ordering::AcqRel) {
+            if let Some(orig_key) = unsafe { ORIG_SQLITE3_KEY } {
+                let raw_key = RETRIEVED_RAW_KEY.lock().unwrap_or_else(|e| e.into_inner());
+                if !raw_key.is_empty() {
+                    let db_ptr = unsafe { *pp_db };
+                    if !db_ptr.is_null() {
+                        orig_key(db_ptr, raw_key.as_ptr() as *const std::ffi::c_void, raw_key.len() as i32);
+                    }
+                }
             }
         }
     }
@@ -52,14 +67,17 @@ extern "C" fn sqlite3_open_v2_hook(filename: *const i8, pp_db: *mut *mut std::ff
 }
 
 extern "C" fn sqlite3_key_hook(db: *mut std::ffi::c_void, p_key: *const std::ffi::c_void, n_key: i32) -> i32 {
-    if !p_key.is_null() {
-        let mut raw_guard = RETRIEVED_RAW_KEY.lock().unwrap();
+    if !p_key.is_null() && n_key > 0 {
+        let mut raw_guard = RETRIEVED_RAW_KEY.lock().unwrap_or_else(|e| e.into_inner());
         if raw_guard.is_empty() {
             let key_bytes = unsafe { std::slice::from_raw_parts(p_key as *const u8, n_key as usize) };
             *raw_guard = key_bytes.to_vec();
         }
     }
-    unsafe { ORIG_SQLITE3_KEY.unwrap()(db, p_key, n_key) }
+    let Some(orig_key) = (unsafe { ORIG_SQLITE3_KEY }) else {
+        return -1;
+    };
+    orig_key(db, p_key, n_key)
 }
 
 pub fn hook_sqlite(interceptor: &Interceptor, handle: usize) {
