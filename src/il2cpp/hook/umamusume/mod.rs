@@ -93,11 +93,16 @@ pub mod StoryParamChangeEffect;
 pub mod DialogSupportCardDetail;
 pub mod StoryTimelineLiveStreamingClipData;
 pub mod LiveStreamingCommentScriptableObject;
+#[cfg(target_os = "windows")]
 mod Connecting;
+#[cfg(target_os = "windows")]
 mod DownloadManager;
+#[cfg(target_os = "windows")]
 mod DownloadView;
 mod HttpHelper;
+#[cfg(target_os = "windows")]
 mod DownloadErrorProcessor;
+#[cfg(target_os = "windows")]
 mod TitleViewController;
 pub mod TitleView;
 pub mod PartsCharacterProperList;
@@ -309,12 +314,15 @@ pub fn init() {
     PartsCharaMessageBase::init(image);
     StoryParamChangeEffect::init(image);
     DialogSupportCardDetail::init(image);
-    Connecting::init(image);
-    DownloadManager::init(image);
-    DownloadView::init(image);
+    #[cfg(target_os = "windows")]
+    {
+        Connecting::init(image);
+        DownloadManager::init(image);
+        DownloadView::init(image);
+        DownloadErrorProcessor::init(image);
+        TitleViewController::init(image);
+    }
     HttpHelper::init(image);
-    DownloadErrorProcessor::init(image);
-    TitleViewController::init(image);
     TitleView::init(image);
     PartsCharacterProperList::init(image);
     PartsSingleModeStartProperFrame::init(image);
