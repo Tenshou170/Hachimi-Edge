@@ -13,7 +13,7 @@ struct FontNotice {
 
 const FONT_NOTICES: &[FontNotice] = &[
     FontNotice {
-        name: "Google Sans Flex",
+        name: "Google Sans",
         license: "SIL Open Font License 1.1",
         copyright: "Copyright (c) 2015 Google LLC. All Rights Reserved.",
     },
