@@ -3361,10 +3361,16 @@ fn resolve_elf_ptr(base: usize, val: usize) -> usize {
     }
 }
 
+static VULKAN_DISABLED: AtomicBool = AtomicBool::new(false);
+
+pub fn disable() {
+    VULKAN_DISABLED.store(true, Ordering::Release);
+}
+
 extern "C" fn dlsym_vulkan_hook(handle: *mut c_void, symbol: *const c_char) -> *mut c_void {
     unsafe {
         let addr = libc::dlsym(handle, symbol);
-        if addr.is_null() || symbol.is_null() {
+        if VULKAN_DISABLED.load(Ordering::Acquire) || addr.is_null() || symbol.is_null() {
             return addr;
         }
         let name = CStr::from_ptr(symbol).to_bytes();
@@ -3514,6 +3520,9 @@ unsafe extern "C" fn dl_iterate_dlsym_cb(
 }
 
 pub fn patch_dlsym_got() {
+    if VULKAN_DISABLED.load(Ordering::Acquire) {
+        return;
+    }
     unsafe {
         libc::dl_iterate_phdr(Some(dl_iterate_dlsym_cb), std::ptr::null_mut());
     }

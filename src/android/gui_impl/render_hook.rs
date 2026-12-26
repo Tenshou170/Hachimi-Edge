@@ -200,6 +200,39 @@ fn init_gl() -> glow::Context {
     }
 }
 
+unsafe fn is_safe_arm64_hook_target(addr: usize) -> bool {
+    let mut info: libc::Dl_info = std::mem::zeroed();
+    if libc::dladdr(addr as *const c_void, &mut info) == 0 || info.dli_fbase.is_null() {
+        return false;
+    }
+
+    if !info.dli_fname.is_null() {
+        let fname = std::ffi::CStr::from_ptr(info.dli_fname).to_string_lossy();
+        if fname.contains("berberis") || fname.contains("houdini") || fname.contains("ndk_translation") {
+            warn!("Skipping inline hook in translation library: {}", fname);
+            return false;
+        }
+    }
+
+    let base = info.dli_fbase as *const u8;
+    let magic = std::slice::from_raw_parts(base, 4);
+    if magic != b"\x7fELF" {
+        return false;
+    }
+
+    let e_machine = u16::from_le_bytes([*base.add(18), *base.add(19)]);
+    const EM_AARCH64: u16 = 0xb7;
+    if e_machine != EM_AARCH64 {
+        warn!(
+            "Skipping inline hook at {:#x}: mapped ELF e_machine={:#x} is not AArch64",
+            addr, e_machine
+        );
+        return false;
+    }
+
+    true
+}
+
 fn init_internal() -> Result<(), Error> {
     info!("Hooking eglSwapBuffers");
     let egl_handle = unsafe { libc::dlopen(c"libEGL.so".as_ptr(), libc::RTLD_LAZY) };
@@ -230,6 +263,10 @@ fn init_internal() -> Result<(), Error> {
     }
 
     unsafe {
+        if !is_safe_arm64_hook_target(swap_addr as usize) {
+            warn!("Skipping eglSwapBuffers hook (host/translated library detected)");
+            return Ok(());
+        }
         EGLSWAPBUFFERS_ADDR = Hachimi::instance().interceptor.hook(swap_addr as usize, eglSwapBuffers as usize)?;
         EGLGETPROCADDRESS_ADDR = get_proc_addr as usize;
         EGLQUERYSURFACE_ADDR = query_surface_addr as usize;
@@ -243,14 +280,18 @@ fn init_internal() -> Result<(), Error> {
             }
         }
         if !bind_tex_addr.is_null() {
-            match Hachimi::instance().interceptor.hook(bind_tex_addr as usize, glBindTexture_hook as usize) {
-                Ok(orig) => {
-                    GLBINDTEXTURE_ADDR = orig;
-                    info!("Hooked glBindTexture for Improved Bloom");
+            if is_safe_arm64_hook_target(bind_tex_addr as usize) {
+                match Hachimi::instance().interceptor.hook(bind_tex_addr as usize, glBindTexture_hook as usize) {
+                    Ok(orig) => {
+                        GLBINDTEXTURE_ADDR = orig;
+                        info!("Hooked glBindTexture for Improved Bloom");
+                    }
+                    Err(e) => {
+                        warn!("Failed to hook glBindTexture: {}", e);
+                    }
                 }
-                Err(e) => {
-                    warn!("Failed to hook glBindTexture: {}", e);
-                }
+            } else {
+                warn!("Skipped glBindTexture hook (host/translated library detected)");
             }
         }
     }
