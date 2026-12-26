@@ -139,9 +139,15 @@ impl Updater {
             };
             // HachiDroid is the primary supported patcher; UmaPatcher-Edge stays
             // reachable as the fallback while existing installs remain.
-            open_url_in_app_or_fallback(
-                "dev.tenshou170.hachidroid",
+            // Pass the calling game package so HachiDroid selects the matching client profile.
+            let hachidroid_url = format!(
+                "{}?package={}",
                 HACHIDROID_UPDATER_DEEPLINK,
+                Hachimi::instance().game.package_name
+            );
+            open_url_in_app_or_fallback(
+                "dev.hachifridge.hachidroid",
+                &hachidroid_url,
                 UMAPATCHER_UPDATER_DEEPLINK
             );
         }
