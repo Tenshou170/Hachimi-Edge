@@ -160,6 +160,29 @@ pub fn random_id() -> egui::Id {
     egui::Id::new(egui::epaint::ahash::RandomState::new().hash_one(0))
 }
 
+/// Normalizes fullwidth ASCII, ideographic spaces, and curly quotes from external
+/// metadata (e.g. translation repo descriptions) so Latin text and spacing render
+/// consistently with `GoogleSansRegular` while leaving CJK characters untouched.
+pub fn normalize_gui_text(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '\u{3000}' => out.push(' '),
+            '\u{FF01}'..='\u{FF5E}' => {
+                if let Some(ascii) = char::from_u32(ch as u32 - 0xFEE0) {
+                    out.push(ascii);
+                } else {
+                    out.push(ch);
+                }
+            }
+            '\u{2018}' | '\u{2019}' => out.push('\''),
+            '\u{201C}' | '\u{201D}' => out.push('"'),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
 /// Returns the width of the control column (column 2) in the config grid,
 /// as published by the grid setup in ConfigEditor::run().
 /// Falls back to ui.available_width() when called outside the grid context.
@@ -244,7 +267,8 @@ pub fn dialog_window_size(ctx: &egui::Context) -> egui::Vec2 {
     }
 }
 
-/// Truncates a window title with `…` if it would overflow the title bar width.
+/// Auto-sizes a window title to fit the title bar width, falling back to `…`
+/// truncation only if it would still overflow at the minimum readable size.
 /// `max_width` is the full window max-width; the title bar budget is that minus
 /// the close/collapse button area (~56 dp).
 pub fn fit_window_title(ctx: &egui::Context, title: egui::WidgetText, max_width: f32, scale: f32) -> egui::WidgetText {
@@ -253,20 +277,41 @@ pub fn fit_window_title(ctx: &egui::Context, title: egui::WidgetText, max_width:
         return title;
     }
     let text = title.text().to_owned();
-    let heading_size = ctx.style().text_styles.get(&egui::TextStyle::Heading).map_or(20.0, |font| font.size);
+    let heading_size = ctx
+        .style()
+        .text_styles
+        .get(&egui::TextStyle::Heading)
+        .map_or(16.0, |font| font.size);
     let color = ctx.style().visuals.text_color();
-    let measure = |s: &str| {
-        let font_id = egui::FontId::proportional(heading_size);
+    let measure = |s: &str, size: f32| {
+        let font_id = egui::FontId::proportional(size);
         ctx.fonts_mut(|fonts| fonts.layout_no_wrap(s.to_string(), font_id, color).size().x)
     };
-    if measure(text.as_str()) <= budget {
-        return title;
+    let full_width = measure(text.as_str(), heading_size);
+    if full_width <= budget {
+        return egui::RichText::new(text).size(heading_size).into();
     }
+
+    // Shrink font size proportionally first so titles like "Add Translation Repos" stay readable.
+    let min_size = (heading_size * 0.72).max(12.0 * scale);
+    let mut fitted_size = (heading_size * (budget / full_width)).clamp(min_size, heading_size);
+    if measure(text.as_str(), fitted_size) <= budget {
+        return egui::RichText::new(text).size(fitted_size).into();
+    }
+
+    // Account for minor rounding at the minimum size before falling back to ellipsis.
+    if fitted_size > min_size {
+        fitted_size = (fitted_size - 0.5).max(min_size);
+        if measure(text.as_str(), fitted_size) <= budget {
+            return egui::RichText::new(text).size(fitted_size).into();
+        }
+    }
+
     let mut fitted = String::new();
     for ch in text.chars() {
         fitted.push(ch);
         fitted.push('\u{2026}');
-        if measure(fitted.as_str()) > budget {
+        if measure(fitted.as_str(), fitted_size) > budget {
             fitted.pop();
             fitted.pop();
             break;
@@ -274,10 +319,10 @@ pub fn fit_window_title(ctx: &egui::Context, title: egui::WidgetText, max_width:
         fitted.pop();
     }
     if fitted.is_empty() {
-        return title;
+        return egui::RichText::new(text).size(fitted_size).into();
     }
     fitted.push('\u{2026}');
-    fitted.into()
+    egui::RichText::new(fitted).size(fitted_size).into()
 }
 
 pub fn new_window<'a>(

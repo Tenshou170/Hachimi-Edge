@@ -28,7 +28,7 @@ impl AppWindow for AboutWindow {
             .open(&mut open)
             .show(ctx, |ui| {
                 ui.with_layout(
-                    egui::Layout::top_down(egui::Align::Min).with_cross_justify(true),
+                    egui::Layout::top_down(egui::Align::Min),
                     |ui| {
                         ui.set_min_width(ui.available_width());
 

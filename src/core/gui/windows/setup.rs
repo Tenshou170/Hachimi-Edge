@@ -224,8 +224,9 @@ impl AppWindow for FirstTimeSetupWindow {
                                                             let addon_suffix = if has_addon { " (+ addon)" } else { "" };
 
                                                             // Visual indicator for auto-selected matched language repo
+                                                            let repo_name = normalize_gui_text(&repo.name);
                                                             if is_matched && is_selected {
-                                                                let repo_label = format!("★ {}{}", repo.name, addon_suffix);
+                                                                let repo_label = format!("★ {}{}", repo_name, addon_suffix);
                                                                 if ui.add(MaterialRadio::new(
                                                                     &mut selected_repo,
                                                                     repo.index.clone(),
@@ -234,10 +235,10 @@ impl AppWindow for FirstTimeSetupWindow {
                                                                     self.current_tl_repo_mod = repo.index_mod.clone();
                                                                 }
                                                                 if let Some(short_desc) = &repo.short_desc {
-                                                                    ui.label(egui::RichText::new(short_desc).small());
+                                                                    ui.label(egui::RichText::new(normalize_gui_text(short_desc)).small());
                                                                 }
                                                             } else {
-                                                                let repo_label = format!("{}{}", repo.name, addon_suffix);
+                                                                let repo_label = format!("{}{}", repo_name, addon_suffix);
                                                                 if ui.add(MaterialRadio::new(
                                                                     &mut selected_repo,
                                                                     repo.index.clone(),
@@ -246,7 +247,7 @@ impl AppWindow for FirstTimeSetupWindow {
                                                                     self.current_tl_repo_mod = repo.index_mod.clone();
                                                                 }
                                                                 if let Some(short_desc) = &repo.short_desc {
-                                                                    ui.label(egui::RichText::new(short_desc).small());
+                                                                    ui.label(egui::RichText::new(normalize_gui_text(short_desc)).small());
                                                                 }
                                                             }
 

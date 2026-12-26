@@ -253,7 +253,7 @@ impl AppWindow for AddRepoWindow {
             .show(ctx, |ui| {
                 ui.scope_builder(builder, |ui| {
                     ui.with_layout(
-                        egui::Layout::top_down(egui::Align::Min).with_cross_justify(true),
+                        egui::Layout::top_down(egui::Align::Min),
                         |ui| {
                             let avail_w = ui.available_width();
                             egui::ScrollArea::vertical()
@@ -333,7 +333,8 @@ impl AppWindow for AddRepoWindow {
                                                                 repo.index.clone(),
                                                                 format!(
                                                                     "{}{}",
-                                                                    repo.name, addon_suffix
+                                                                    normalize_gui_text(&repo.name),
+                                                                    addon_suffix
                                                                 ),
                                                             ))
                                                             .changed()
@@ -343,8 +344,10 @@ impl AppWindow for AddRepoWindow {
                                                         }
                                                         if let Some(short_desc) = &repo.short_desc {
                                                             ui.label(
-                                                                egui::RichText::new(short_desc)
-                                                                    .small(),
+                                                                egui::RichText::new(
+                                                                    normalize_gui_text(short_desc),
+                                                                )
+                                                                .small(),
                                                             );
                                                         }
                                                     }
