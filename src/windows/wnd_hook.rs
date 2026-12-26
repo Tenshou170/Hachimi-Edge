@@ -569,6 +569,11 @@ fn restore_original_wnd_proc(hwnd: HWND) {
 }
 
 extern "system" fn wnd_proc(hwnd: HWND, umsg: c_uint, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if umsg == taskbar::WM_APP_TASKBAR_UPDATE {
+        taskbar::flush();
+        return LRESULT(0);
+    }
+
     let freeform_window = Hachimi::instance().config.load().windows.freeform_window;
     let inline_hooked = WNDPROC_INLINE_HOOKED.load(atomic::Ordering::Acquire);
 

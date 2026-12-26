@@ -28,6 +28,7 @@ use crate::il2cpp::{
 };
 
 static SMTC_INSTANCE: Lazy<Mutex<Option<SystemMediaTransportControls>>> = Lazy::new(|| Mutex::new(None));
+static BUTTON_PRESSED_TOKEN: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
 static CURRENT_SCENE_HANDLE: AtomicI32 = AtomicI32::new(-1);
 static CURRENT_MUSIC_ID: AtomicI32 = AtomicI32::new(-1);
 static PENDING_BUTTON: AtomicU32 = AtomicU32::new(u32::MAX);
@@ -210,7 +211,9 @@ pub fn on_update() {
                             Ok(())
                         }
                     );
-                    let _ = smtc.ButtonPressed(&handler);
+                    if let Ok(token) = smtc.ButtonPressed(&handler) {
+                        BUTTON_PRESSED_TOKEN.store(token, Ordering::Relaxed);
+                    }
                     *smtc_guard = Some(smtc);
                 }
             }
@@ -317,8 +320,11 @@ fn get_jacket_texture(music_id: i32) -> Option<*mut Il2CppObject> {
     if bundle.is_null() { return None; }
 
     let t2d_klass = crate::il2cpp::hook::UnityEngine_CoreModule::Texture2D::class();
+    if t2d_klass.is_null() { return None; }
     let t2d_type = crate::il2cpp::api::il2cpp_class_get_type(t2d_klass);
+    if t2d_type.is_null() { return None; }
     let t2d_type_obj = crate::il2cpp::api::il2cpp_type_get_object(t2d_type);
+    if t2d_type_obj.is_null() { return None; }
 
     let load_asset_addr = crate::il2cpp::symbols::get_method_addr_cached(unsafe { (*bundle).klass() }, c"LoadAsset", 2);
     if load_asset_addr == 0 { return None; }
@@ -332,16 +338,34 @@ fn get_jacket_texture(music_id: i32) -> Option<*mut Il2CppObject> {
 }
 
 fn generate_thumbnail_and_update(texture: *mut Il2CppObject, smtc: &SystemMediaTransportControls) -> Option<()> {
+    if texture.is_null() {
+        THUMBNAIL_PENDING.store(false, Ordering::Relaxed);
+        return None;
+    }
     unsafe {
         let width = Texture::GetDataWidth(texture);
         let height = Texture::GetDataHeight(texture);
+        if width <= 0 || height <= 0 {
+            THUMBNAIL_PENDING.store(false, Ordering::Relaxed);
+            return None;
+        }
 
         let render_texture = RenderTexture::GetTemporary(width, height);
+        if render_texture.is_null() {
+            THUMBNAIL_PENDING.store(false, Ordering::Relaxed);
+            return None;
+        }
         Graphics::Blit2(texture, render_texture);
         let prev_active = RenderTexture::GetActive();
         RenderTexture::SetActive(render_texture);
 
         let readable_texture = Texture2D::new(width, height, crate::il2cpp::hook::UnityEngine_CoreModule::TextureFormat_RGBA32, false, false);
+        if readable_texture.is_null() {
+            RenderTexture::SetActive(prev_active);
+            RenderTexture::ReleaseTemporary(render_texture);
+            THUMBNAIL_PENDING.store(false, Ordering::Relaxed);
+            return None;
+        }
         Texture2D::ReadPixels(readable_texture, Rect_t { x: 0.0, y: 0.0, width: width as f32, height: height as f32 }, 0, 0);
         Texture2D::Apply(readable_texture);
 
@@ -349,7 +373,10 @@ fn generate_thumbnail_and_update(texture: *mut Il2CppObject, smtc: &SystemMediaT
         RenderTexture::ReleaseTemporary(render_texture);
 
         let png_array_size = ImageConversion::EncodeToPNG(readable_texture);
-        if png_array_size.is_null() { return None; }
+        if png_array_size.is_null() || (*png_array_size).max_length == 0 {
+            THUMBNAIL_PENDING.store(false, Ordering::Relaxed);
+            return None;
+        }
 
         let png_data = std::slice::from_raw_parts(
             ((*png_array_size).vector).as_ptr() as *const u8,
@@ -358,7 +385,7 @@ fn generate_thumbnail_and_update(texture: *mut Il2CppObject, smtc: &SystemMediaT
 
         let smtc_clone = smtc.clone();
         std::thread::spawn(move || {
-            let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
+            let hr = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
             let _ = (|| -> Option<()> {
                 let stream = InMemoryRandomAccessStream::new().ok()?;
                 let writer = DataWriter::CreateDataWriter(&stream).ok()?;
@@ -377,7 +404,9 @@ fn generate_thumbnail_and_update(texture: *mut Il2CppObject, smtc: &SystemMediaT
             // Clear the pending flag regardless of success or failure so the
             // next music_id change can trigger a fresh load attempt.
             THUMBNAIL_PENDING.store(false, Ordering::Relaxed);
-            windows::Win32::System::Com::CoUninitialize();
+            if hr.is_ok() {
+                windows::Win32::System::Com::CoUninitialize();
+            }
         });
 
         Some(())
@@ -589,13 +618,18 @@ fn get_current_view_controller() -> *mut Il2CppObject {
         Some(s) => s.instance(),
         None => return std::ptr::null_mut()
     };
+    if instance.is_null() {
+        return std::ptr::null_mut();
+    }
 
     let mut get_vc_addr = 0;
     let mut iter: *mut std::ffi::c_void = std::ptr::null_mut();
     loop {
         let method = crate::il2cpp::api::il2cpp_class_get_methods(klass, &mut iter);
         if method.is_null() { break; }
-        let name = unsafe { std::ffi::CStr::from_ptr((*method).name) }.to_string_lossy();
+        let name_ptr = unsafe { (*method).name };
+        if name_ptr.is_null() { continue; }
+        let name = unsafe { std::ffi::CStr::from_ptr(name_ptr) }.to_string_lossy();
         if name == "GetCurrentViewController" {
             if unsafe { (*method).is_generic() } == 0 {
                 get_vc_addr = unsafe { (*method).methodPointer };
@@ -613,9 +647,12 @@ fn get_current_hub_view_child_controller() -> *mut Il2CppObject {
     let vc = get_current_view_controller();
     if vc.is_null() { return std::ptr::null_mut(); }
     let klass = unsafe { (*vc).klass() };
+    if klass.is_null() { return std::ptr::null_mut(); }
     let parent_klass = unsafe { (*klass).parent };
     if parent_klass.is_null() { return std::ptr::null_mut(); }
-    let parent_name = unsafe { std::ffi::CStr::from_ptr((*parent_klass).name) }.to_string_lossy();
+    let parent_name_ptr = unsafe { (*parent_klass).name };
+    if parent_name_ptr.is_null() { return std::ptr::null_mut(); }
+    let parent_name = unsafe { std::ffi::CStr::from_ptr(parent_name_ptr) }.to_string_lossy();
     if parent_name == "HubViewControllerBase" {
         let get_child_addr = crate::il2cpp::symbols::get_method_addr_cached(klass, c"get_ChildCurrentController", 0);
         if get_child_addr != 0 {
@@ -772,6 +809,10 @@ pub fn unregister() {
         Err(e) => e.into_inner(),
     };
     if let Some(smtc) = smtc_guard.take() {
+        let token = BUTTON_PRESSED_TOKEN.swap(0, Ordering::Relaxed);
+        if token != 0 {
+            let _ = smtc.RemoveButtonPressed(token);
+        }
         let _ = smtc.SetIsEnabled(false);
         CURRENT_MUSIC_ID.store(-1, Ordering::Relaxed);
         CURRENT_SCENE_HANDLE.store(-1, Ordering::Relaxed);
