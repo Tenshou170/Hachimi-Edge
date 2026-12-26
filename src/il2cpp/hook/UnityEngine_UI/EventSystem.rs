@@ -46,8 +46,8 @@ extern "C" fn Update(this: *mut Il2CppObject) {
     if completed.is_empty() {
         #[cfg(target_os = "windows")]
         {
-            if microseh::try_seh(|| smtc_on_update_if_native()).is_err() {
-                error!("[smtc] SEH exception in on_update!");
+            if let Err(e) = microseh::try_seh(|| smtc_on_update_if_native()) {
+                error!("[smtc] SEH exception in on_update: {:?}", e);
             }
         }
         return;
@@ -69,8 +69,8 @@ extern "C" fn Update(this: *mut Il2CppObject) {
 
     #[cfg(target_os = "windows")]
     {
-        if microseh::try_seh(|| smtc_on_update_if_native()).is_err() {
-            error!("[smtc] SEH exception in on_update!");
+        if let Err(e) = microseh::try_seh(|| smtc_on_update_if_native()) {
+            error!("[smtc] SEH exception in on_update: {:?}", e);
         }
     }
 }

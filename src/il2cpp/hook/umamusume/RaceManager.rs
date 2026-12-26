@@ -31,11 +31,13 @@ static WAS_FINISHED: AtomicBool = AtomicBool::new(false);
 
 pub fn is_race_finished(race_manager: *mut Il2CppObject) -> bool {
     if race_manager.is_null() { return true; }
-    if unsafe { GET_IS_SKIP_TO_RACE_END_CUT_IN_ADDR == 0 && GET_IS_AFTER_RACE_END_CUT_IN_ADDR == 0 } {
+    let has_skip = unsafe { GET_IS_SKIP_TO_RACE_END_CUT_IN_ADDR != 0 };
+    let has_after = unsafe { GET_IS_AFTER_RACE_END_CUT_IN_ADDR != 0 };
+    if !has_skip && !has_after {
         return false;
     }
-    let skip_cutin = get_IsSkipToRaceEndCutIn(race_manager);
-    let after_cutin = get_IsAfterRaceEndCutIn(race_manager);
+    let skip_cutin = has_skip && get_IsSkipToRaceEndCutIn(race_manager);
+    let after_cutin = has_after && get_IsAfterRaceEndCutIn(race_manager);
     let finished = skip_cutin || after_cutin;
     if finished {
         if !WAS_FINISHED.swap(true, Ordering::Relaxed) {

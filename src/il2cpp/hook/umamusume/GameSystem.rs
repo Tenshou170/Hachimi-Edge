@@ -27,7 +27,27 @@ pub fn instance() -> *mut Il2CppObject {
 }
 
 static mut SOFTWARERESET_ADDR: usize = 0;
-impl_addr_wrapper_fn!(SoftwareReset, SOFTWARERESET_ADDR, (), this: *mut Il2CppObject);
+impl_addr_wrapper_fn!(software_reset_orig, SOFTWARERESET_ADDR, (), this: *mut Il2CppObject);
+
+fn clear_race_caches() {
+    super::RaceHorseManagerBase::clear_active();
+    super::RaceManagerReplayBase::clear_cache();
+    super::RaceResultScene::clear_active();
+    crate::core::race_director::set_race_finished(true);
+    crate::core::race_director::set_gate_open(false);
+    crate::core::gui::reset_race_slider();
+}
+
+pub fn SoftwareReset(this: *mut Il2CppObject) {
+    clear_race_caches();
+    software_reset_orig(this);
+}
+
+type SoftwareResetFn = extern "C" fn(this: *mut Il2CppObject);
+extern "C" fn GameSystem_SoftwareReset(this: *mut Il2CppObject) {
+    clear_race_caches();
+    get_orig_fn!(GameSystem_SoftwareReset, SoftwareResetFn)(this);
+}
 
 type GameSystemUpdateFn = extern "C" fn(this: *mut Il2CppObject);
 #[cfg(target_os = "windows")]
@@ -146,6 +166,11 @@ pub fn init(umamusume: *const Il2CppImage) {
     unsafe {
         CLASS = GameSystem;
         SOFTWARERESET_ADDR = get_method_addr(GameSystem, c"SoftwareReset", 0);
+    }
+
+    let software_reset_addr = unsafe { SOFTWARERESET_ADDR };
+    if software_reset_addr != 0 {
+        new_hook!(software_reset_addr, GameSystem_SoftwareReset);
     }
 
     let GameSystem_Update_addr = get_method_addr(GameSystem, c"Update", 0);
