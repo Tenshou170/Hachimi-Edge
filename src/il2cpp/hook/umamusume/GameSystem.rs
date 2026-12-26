@@ -30,6 +30,9 @@ static mut SOFTWARERESET_ADDR: usize = 0;
 impl_addr_wrapper_fn!(software_reset_orig, SOFTWARERESET_ADDR, (), this: *mut Il2CppObject);
 
 fn clear_race_caches() {
+    #[cfg(target_os = "windows")]
+    Director::clear_active();
+    super::RaceCameraManager::clear_managed_race_cameras();
     super::RaceHorseManagerBase::clear_active();
     super::RaceManagerReplayBase::clear_cache();
     super::RaceResultScene::clear_active();

@@ -417,20 +417,37 @@ pub fn has_other_live_timeline(dying_timeline: *mut Il2CppObject) -> bool {
     !tl.is_null() && tl != dying_timeline
 }
 
+pub fn clear_active() {
+    ACTIVE_DIRECTOR.store(0, Ordering::Release);
+    IS_LIVE_PAUSED.store(false, Ordering::Release);
+    IS_LIVE_SCENE.store(false, Ordering::Release);
+}
+
 fn active_instance() -> *mut Il2CppObject {
     let director = ACTIVE_DIRECTOR.load(Ordering::Acquire) as *mut Il2CppObject;
-    if !director.is_null() && !get__isDestroyed(director) {
-        if Hachimi::instance().game.region == Region::Japan {
+    if !director.is_null() {
+        // Validate against the live singletons BEFORE reading `_isDestroyed`:
+        // `ACTIVE_DIRECTOR` is an unrooted pointer and may already be freed after
+        // leaving a live or during GC/UnloadUnusedAssets.
+        let is_live_singleton = if Hachimi::instance().game.region == Region::Japan {
             let sub = get_subInstance();
             let main = get_mainInstance();
-            if [sub, main].contains(&director) || (sub.is_null() && main.is_null() && director == instance()) {
-                return director;
-            }
-        } else if director == instance() {
+            [sub, main].contains(&director)
+                || (sub.is_null() && main.is_null() && director == instance())
+        } else {
+            director == instance()
+        };
+        if is_live_singleton && !get__isDestroyed(director) {
             return director;
         }
+        ACTIVE_DIRECTOR.store(0, Ordering::Release);
     }
-    instance()
+    let inst = instance();
+    if !inst.is_null() && !get__isDestroyed(inst) {
+        inst
+    } else {
+        null_mut()
+    }
 }
 
 #[derive(Default, Copy, Clone, Serialize, Deserialize, Eq, PartialEq)]
@@ -1155,6 +1172,7 @@ pub fn apply_paused_free_camera() {
 
     let director = active_instance();
     if director.is_null() {
+        IS_LIVE_PAUSED.store(false, Ordering::Release);
         return;
     }
 
@@ -1375,6 +1393,15 @@ extern "C" fn UpdateTransparentCamera(
     }
 }
 
+type OnDestroyFn = extern "C" fn(this: *mut Il2CppObject);
+extern "C" fn Director_OnDestroy(this: *mut Il2CppObject) {
+    let current = ACTIVE_DIRECTOR.load(Ordering::Acquire);
+    if current == this as usize {
+        clear_active();
+    }
+    get_orig_fn!(Director_OnDestroy, OnDestroyFn)(this);
+}
+
 pub fn init(umamusume: *const Il2CppImage) {
     get_class_or_return!(umamusume, "Gallop.Live", Director);
 
@@ -1433,6 +1460,10 @@ pub fn init(umamusume: *const Il2CppImage) {
 
     let awake_addr = get_method_addr(Director, c"Awake", 0);
     new_hook!(awake_addr, Awake);
+
+    if let Some(on_destroy_addr) = get_method_addr_opt(Director, c"OnDestroy", 0) {
+        new_hook!(on_destroy_addr, Director_OnDestroy);
+    }
 
     let mut pause_live_addr = get_method_addr(Director, c"PauseLive", 1);
     if pause_live_addr == 0 {
