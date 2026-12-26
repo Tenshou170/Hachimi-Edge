@@ -10,7 +10,8 @@ use crate::{
         self,
         types::{
             il2cpp_array_size_t, FieldInfo, Il2CppArray, Il2CppClass, Il2CppImage,
-            Il2CppMethodPointer, Il2CppObject, Il2CppString, Il2CppThread, Il2CppTypeEnum, MethodInfo,
+            Il2CppMethodPointer, Il2CppObject, Il2CppString, Il2CppThread, Il2CppTypeEnum,
+            MethodInfo,
         },
     },
 };
@@ -386,7 +387,7 @@ unsafe extern "C" fn gui_ui_separator(ui: *mut c_void) -> bool {
 /// Substitute Unicode codepoints that are absent from the loaded font stack
 /// with visually equivalent Material Symbols codepoints that *are* present.
 ///
-/// The loaded fonts are GoogleSansFlex + MaterialSymbolsOutlined + HarmonyOSSans.
+/// The loaded fonts are GoogleSansRegular + MaterialSymbolsOutlined + HarmonyOSSans.
 /// Several common block/arrow characters (U+25xx range) are missing from all
 /// three — HarmonyOS only covers U+25BC (▼). Plugins that use these for
 /// expand/collapse toggles end up showing "?" unless we remap them here.
@@ -476,10 +477,10 @@ unsafe extern "C" fn gui_ui_text_edit_singleline(
     let original_value = value.clone();
 
     let response = ui.add(
-            MaterialTextField::filled(&mut value)
-                .id(id)
-                .desired_width(80.0),
-        );
+        MaterialTextField::filled(&mut value)
+            .id(id)
+            .desired_width(80.0),
+    );
 
     if response.gained_focus() {
         response.scroll_to_me(Some(Align::Center));
@@ -784,12 +785,16 @@ unsafe extern "C" fn il2cpp_string_new(text: *const c_char) -> *mut Il2CppString
 }
 
 unsafe extern "C" fn il2cpp_string_chars(s: *mut Il2CppString) -> *mut u16 {
-    if s.is_null() { return std::ptr::null_mut(); }
+    if s.is_null() {
+        return std::ptr::null_mut();
+    }
     il2cpp::api::il2cpp_string_chars(s)
 }
 
 unsafe extern "C" fn il2cpp_string_length(s: *mut Il2CppString) -> i32 {
-    if s.is_null() { return 0; }
+    if s.is_null() {
+        return 0;
+    }
     il2cpp::api::il2cpp_string_length(s)
 }
 
@@ -797,8 +802,14 @@ unsafe extern "C" fn hachimi_register_on_game_initialized(
     callback: Option<GameInitializedCallback>,
     userdata: *mut c_void,
 ) -> bool {
-    let Some(callback) = callback else { return false; };
-    Hachimi::instance().plugin_init_callbacks.lock().unwrap().push((callback as usize, userdata as usize));
+    let Some(callback) = callback else {
+        return false;
+    };
+    Hachimi::instance()
+        .plugin_init_callbacks
+        .lock()
+        .unwrap()
+        .push((callback as usize, userdata as usize));
     true
 }
 
@@ -808,8 +819,14 @@ unsafe extern "C" fn hachimi_register_present_callback(
 ) -> bool {
     #[cfg(target_os = "windows")]
     {
-        let Some(callback) = callback else { return false; };
-        Hachimi::instance().present_callbacks.lock().unwrap().push((callback as usize, userdata as usize));
+        let Some(callback) = callback else {
+            return false;
+        };
+        Hachimi::instance()
+            .present_callbacks
+            .lock()
+            .unwrap()
+            .push((callback as usize, userdata as usize));
         true
     }
     #[cfg(not(target_os = "windows"))]
@@ -877,7 +894,9 @@ unsafe extern "C" fn gui_ui_combo_menu(
     search_term: *mut c_char,
     search_term_len: usize,
 ) -> bool {
-    let Some(ui) = ui_from_ptr(ui) else { return false; };
+    let Some(ui) = ui_from_ptr(ui) else {
+        return false;
+    };
     if selected_index.is_null() || items.is_null() || item_count == 0 {
         return false;
     }
@@ -903,7 +922,8 @@ unsafe extern "C" fn gui_ui_combo_menu(
         "Unknown"
     };
 
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(fixed_width, row_height), egui::Sense::hover());
+    let (rect, _) =
+        ui.allocate_exact_size(egui::vec2(fixed_width, row_height), egui::Sense::hover());
     let button_res = ui.interact(rect, button_id, egui::Sense::click());
 
     if ui.is_rect_visible(rect) {
@@ -919,25 +939,25 @@ unsafe extern "C" fn gui_ui_combo_menu(
             visuals.corner_radius,
             visuals.weak_bg_fill,
             visuals.bg_stroke,
-            egui::epaint::StrokeKind::Inside
+            egui::epaint::StrokeKind::Inside,
         );
 
         let icon_size = 12.0 * scale;
         let icon_rect = egui::Rect::from_center_size(
             egui::pos2(rect.right() - padding.x - icon_size / 2.0, rect.center().y),
-            egui::vec2(icon_size, icon_size)
+            egui::vec2(icon_size, icon_size),
         );
         gui::Gui::down_triangle_icon(ui.painter(), icon_rect, visuals);
 
         let galley = ui.painter().layout_no_wrap(
             selected_text.to_owned(),
             egui::TextStyle::Button.resolve(ui.style()),
-            visuals.text_color()
+            visuals.text_color(),
         );
 
         let text_pos = egui::pos2(
             rect.left() + padding.x,
-            rect.center().y - galley.size().y / 2.0
+            rect.center().y - galley.size().y / 2.0,
         );
         ui.painter().galley(text_pos, galley, visuals.text_color());
     }
@@ -952,53 +972,60 @@ unsafe extern "C" fn gui_ui_combo_menu(
     }
 
     egui::Popup::menu(&button_res)
-    .id(popup_id)
-    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-    .show(|ui| {
-        ui.set_width(fixed_width);
-        ui.set_max_width(fixed_width);
+        .id(popup_id)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| {
+            ui.set_width(fixed_width);
+            ui.set_max_width(fixed_width);
 
-        ui.horizontal(|ui| {
-            let res = ui.add_sized(
+            ui.horizontal(|ui| {
+                let res = ui.add_sized(
                     [ui.available_width() - 30.0 * scale, row_height],
                     MaterialTextField::filled(&mut search).hint_text("Search..."),
                 );
 
-            if ui.button("X").clicked() {
-                search.clear();
-                res.surrender_focus();
-            }
-        });
-
-        ui.separator();
-
-        egui::ScrollArea::vertical()
-        .max_height(250.0 * scale)
-        .hscroll(false)
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-
-            ui.with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
-                for i in 0..item_count {
-                     let item_ptr = *items.add(i);
-                     if item_ptr.is_null() { continue; }
-                     let label = CStr::from_ptr(item_ptr).to_str().unwrap_or("");
-                     if !search.is_empty() && !label.to_lowercase().contains(&search.to_lowercase()) {
-                         continue;
-                     }
-
-                     let is_selected = current_idx == i;
-                     if ui.add(MaterialButton::text(label).selected(is_selected)).clicked() {
-                         *selected_index = i as i32;
-                         changed = true;
-                         egui::Popup::close_id(ui.ctx(), popup_id);
-                         search.clear();
-                     }
+                if ui.button("X").clicked() {
+                    search.clear();
+                    res.surrender_focus();
                 }
             });
+
+            ui.separator();
+
+            egui::ScrollArea::vertical()
+                .max_height(250.0 * scale)
+                .hscroll(false)
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+
+                    ui.with_layout(egui::Layout::top_down_justified(egui::Align::Min), |ui| {
+                        for i in 0..item_count {
+                            let item_ptr = *items.add(i);
+                            if item_ptr.is_null() {
+                                continue;
+                            }
+                            let label = CStr::from_ptr(item_ptr).to_str().unwrap_or("");
+                            if !search.is_empty()
+                                && !label.to_lowercase().contains(&search.to_lowercase())
+                            {
+                                continue;
+                            }
+
+                            let is_selected = current_idx == i;
+                            if ui
+                                .add(MaterialButton::text(label).selected(is_selected))
+                                .clicked()
+                            {
+                                *selected_index = i as i32;
+                                changed = true;
+                                egui::Popup::close_id(ui.ctx(), popup_id);
+                                search.clear();
+                            }
+                        }
+                    });
+                });
         });
-    });
 
     if !search_term.is_null() && search_term_len > 0 {
         let bytes = std::slice::from_raw_parts_mut(search_term as *mut u8, search_term_len);
@@ -1206,10 +1233,8 @@ pub struct Vtable {
         callback: Option<GameInitializedCallback>,
         userdata: *mut c_void,
     ) -> bool,
-    pub hachimi_register_present_callback: unsafe extern "C" fn(
-        callback: Option<PresentCallback>,
-        userdata: *mut c_void,
-    ) -> bool,
+    pub hachimi_register_present_callback:
+        unsafe extern "C" fn(callback: Option<PresentCallback>, userdata: *mut c_void) -> bool,
     pub gui_get_menu_width: unsafe extern "C" fn() -> f32,
     pub gui_set_menu_width: unsafe extern "C" fn(width: f32),
     pub hachimi_get_base_dir: unsafe extern "C" fn() -> *const c_char,
@@ -1362,7 +1387,9 @@ pub extern "C" fn hachimi_get_api(name: *const c_char) -> *mut c_void {
         "il2cpp_string_chars" => il2cpp_string_chars as *mut c_void,
         "il2cpp_string_length" => il2cpp_string_length as *mut c_void,
         "gui_ui_combo_menu" => gui_ui_combo_menu as *mut c_void,
-        "hachimi_register_on_game_initialized" => hachimi_register_on_game_initialized as *mut c_void,
+        "hachimi_register_on_game_initialized" => {
+            hachimi_register_on_game_initialized as *mut c_void
+        }
         "hachimi_register_present_callback" => hachimi_register_present_callback as *mut c_void,
         "gui_get_menu_width" => gui_get_menu_width as *mut c_void,
         "gui_set_menu_width" => gui_set_menu_width as *mut c_void,

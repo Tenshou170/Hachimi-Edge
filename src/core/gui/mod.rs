@@ -26,9 +26,9 @@ use std::{
 };
 
 use egui_material3::{
-    tabs::tabs_primary, theme::get_global_color, MaterialButton,
-    MaterialProgress, MaterialSelect, MaterialSlider, MaterialSnackbar,
-    SelectVariant, SnackBarBehavior, MaterialTextField, MaterialNavigationRail, NavRailItem,
+    tabs::tabs_primary, theme::get_global_color, MaterialButton, MaterialNavigationRail,
+    MaterialProgress, MaterialSelect, MaterialSlider, MaterialSnackbar, MaterialTextField,
+    NavRailItem, SelectVariant, SnackBarBehavior,
 };
 use egui_scale::EguiScale;
 use fnv::FnvHashSet;
@@ -38,18 +38,12 @@ use size::{Base, Size, Style};
 
 use crate::il2cpp::{
     ext::StringExt,
-    hook::{
-        umamusume::{
-            GameSystem,
-        },
-        UnityEngine_CoreModule::Application,
-    },
+    hook::{umamusume::GameSystem, UnityEngine_CoreModule::Application},
     symbols::Thread,
 };
 
 #[cfg(target_os = "android")]
 use crate::il2cpp::hook::umamusume::WebViewManager;
-
 
 #[cfg(target_os = "windows")]
 use crate::il2cpp::hook::UnityEngine_CoreModule::QualitySettings;
@@ -64,10 +58,17 @@ use super::{
 
 macro_rules! add_font {
     ($fonts:expr, $family_fonts:expr, $filename:literal) => {
+        add_font!($fonts, $family_fonts, $filename, egui::FontTweak::default());
+    };
+    ($fonts:expr, $family_fonts:expr, $filename:literal, $tweak:expr) => {
         $fonts.font_data.insert(
             $filename.to_owned(),
-            egui::FontData::from_static(include_bytes!(concat!("../../../assets/fonts/", $filename)))
-                .into(),
+            egui::FontData::from_static(include_bytes!(concat!(
+                "../../../assets/fonts/",
+                $filename
+            )))
+            .tweak($tweak)
+            .into(),
         );
         $family_fonts.push($filename.to_owned());
     };
@@ -203,7 +204,9 @@ pub fn reset_race_slider() {
 }
 
 pub fn race_slider_drain() {
-    use crate::il2cpp::hook::umamusume::{AudioManager, RaceManager, RaceManagerReplayBase, RaceSimulateReader};
+    use crate::il2cpp::hook::umamusume::{
+        AudioManager, RaceManager, RaceManagerReplayBase, RaceSimulateReader,
+    };
 
     let start_requested = RACE_SLIDER_START_REQUESTED.swap(false, atomic::Ordering::AcqRel);
     let end_requested = RACE_SLIDER_END_REQUESTED.swap(false, atomic::Ordering::AcqRel);
@@ -234,12 +237,20 @@ pub fn race_slider_drain() {
         }
     }
 
-    if !start_requested && !end_requested && !seek_pending { return; }
+    if !start_requested && !end_requested && !seek_pending {
+        return;
+    }
 
     if RaceManagerReplayBase::IsCutInPlayingOrReserved(race_manager) {
-        if start_requested { RACE_SLIDER_START_REQUESTED.store(true, atomic::Ordering::Release); }
-        if seek_pending { RACE_SLIDER_PENDING.store(true, atomic::Ordering::Release); }
-        if end_requested { RACE_SLIDER_END_REQUESTED.store(true, atomic::Ordering::Release); }
+        if start_requested {
+            RACE_SLIDER_START_REQUESTED.store(true, atomic::Ordering::Release);
+        }
+        if seek_pending {
+            RACE_SLIDER_PENDING.store(true, atomic::Ordering::Release);
+        }
+        if end_requested {
+            RACE_SLIDER_END_REQUESTED.store(true, atomic::Ordering::Release);
+        }
         return;
     }
 
@@ -259,7 +270,8 @@ pub fn race_slider_drain() {
 
     let mut settle_target: Option<f32> = None;
     if seek_pending {
-        let mut target_time = f32::from_bits(RACE_SLIDER_TARGET_TIME.load(atomic::Ordering::Acquire));
+        let mut target_time =
+            f32::from_bits(RACE_SLIDER_TARGET_TIME.load(atomic::Ordering::Acquire));
         let ceiling = f32::from_bits(RACE_SLIDER_CEILING.load(atomic::Ordering::Acquire));
         // Clamp before applying so LAST_APPLIED/settle reflect what was actually
         // applied; if no sane ceiling exists yet, drop the seek rather than risk a
@@ -267,7 +279,9 @@ pub fn race_slider_drain() {
         if ceiling > 0.0 {
             target_time = target_time.min(ceiling);
         }
-        if ceiling > 0.0 && target_time.is_finite() && target_time >= 0.0
+        if ceiling > 0.0
+            && target_time.is_finite()
+            && target_time >= 0.0
             && RaceManagerReplayBase::seek_sync(target_time)
         {
             RACE_SLIDER_LAST_APPLIED.store(target_time.to_bits(), atomic::Ordering::Release);
@@ -277,7 +291,9 @@ pub fn race_slider_drain() {
             RACE_SLIDER_SEEK_FAULTED.store(true, atomic::Ordering::Release);
         }
     } else if !RACE_SLIDER_SEEK_FAULTED.load(atomic::Ordering::Acquire) {
-        settle_target = Some(f32::from_bits(RACE_SLIDER_LAST_APPLIED.load(atomic::Ordering::Acquire)));
+        settle_target = Some(f32::from_bits(
+            RACE_SLIDER_LAST_APPLIED.load(atomic::Ordering::Acquire),
+        ));
     }
 
     if end_requested {
@@ -285,8 +301,12 @@ pub fn race_slider_drain() {
         if pause_depth > 0 {
             if RACE_SLIDER_SEEK_FAULTED.swap(false, atomic::Ordering::AcqRel) {
             } else {
-                let start_time = f32::from_bits(RACE_SLIDER_DRAG_START_TIME.load(atomic::Ordering::Acquire));
-                if AudioManager::resync_race_music(race_manager, settle_target.unwrap_or(start_time)) {
+                let start_time =
+                    f32::from_bits(RACE_SLIDER_DRAG_START_TIME.load(atomic::Ordering::Acquire));
+                if AudioManager::resync_race_music(
+                    race_manager,
+                    settle_target.unwrap_or(start_time),
+                ) {
                     RaceManagerReplayBase::ResumeRace(race_manager);
                 }
             }
@@ -334,10 +354,16 @@ fn windows_split_game_view(screen: egui::Rect, ppp: f32) -> Option<(egui::Rect, 
         let physical = (h - window.y).abs() <= window.y * 0.02;
         let rate = LandscapeUIManager::get_WindowScaleRate();
         let (r, src) = if physical {
-            (egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(w, h)), "gamescreeninfo")
+            (
+                egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(w, h)),
+                "gamescreeninfo",
+            )
         } else {
             (
-                egui::Rect::from_min_size(egui::pos2(x * rate, y * rate), egui::vec2(w * rate, h * rate)),
+                egui::Rect::from_min_size(
+                    egui::pos2(x * rate, y * rate),
+                    egui::vec2(w * rate, h * rate),
+                ),
                 "gamescreeninfo+rate",
             )
         };
@@ -362,7 +388,8 @@ static PLUGIN_MENU_SECTIONS: Lazy<Mutex<Vec<PluginMenuSection>>> =
 static PLUGIN_MENU_ICONS: Lazy<Mutex<HashMap<String, PluginMenuIcon>>> =
     Lazy::new(|| Mutex::new(HashMap::new()));
 static PLUGIN_NOTIFICATIONS: Lazy<Mutex<Vec<String>>> = Lazy::new(|| Mutex::new(Vec::new()));
-static PLUGIN_WINDOWS_TO_SHOW: Lazy<Mutex<Vec<PluginWindow>>> = Lazy::new(|| Mutex::new(Vec::new()));
+static PLUGIN_WINDOWS_TO_SHOW: Lazy<Mutex<Vec<PluginWindow>>> =
+    Lazy::new(|| Mutex::new(Vec::new()));
 static PLUGIN_WINDOWS_TO_CLOSE: Lazy<Mutex<Vec<i32>>> = Lazy::new(|| Mutex::new(Vec::new()));
 static PLUGIN_WINDOW_CLOSE_CALLBACKS: Lazy<Mutex<HashMap<i32, Option<PluginWindowCloseCallback>>>> =
     Lazy::new(|| Mutex::new(HashMap::new()));
@@ -388,7 +415,6 @@ use std::sync::atomic::Ordering;
 #[cfg(target_os = "android")]
 pub static KEYBOARD_OWNER: Lazy<Mutex<Option<KeyboardOwner>>> = Lazy::new(|| Mutex::new(None));
 
-
 impl Gui {
     fn apply_target_fps() {
         let fps = Hachimi::instance()
@@ -411,13 +437,11 @@ impl Gui {
         let context = egui::Context::default();
         egui_extras::install_image_loaders(&context);
 
-
-
-
         context.set_fonts(Self::get_font_definitions());
 
-        // Apply spacing/interaction style before theme so that theme visuals
+        // Apply normalized typography and spacing/interaction style before theme visuals.
         context.style_mut(|style| {
+            Self::apply_text_style(style);
             style.spacing.button_padding = egui::Vec2::new(8.0, 5.0);
             style.interaction.selectable_labels = false;
         });
@@ -425,7 +449,10 @@ impl Gui {
         // If no cached JSON exists yet (first launch or seed changed externally),
         // generate it now and persist it back to config so subsequent launches
         // skip the HCT computation entirely.
-        let cached_json_str = config.ui_theme_json.as_ref().and_then(|v| serde_json::to_string(v).ok());
+        let cached_json_str = config
+            .ui_theme_json
+            .as_ref()
+            .and_then(|v| serde_json::to_string(v).ok());
         let params = crate::core::theme::ThemeParams {
             seed: config.ui_theme_seed,
             cached_json: cached_json_str.as_deref(),
@@ -437,7 +464,8 @@ impl Gui {
             window_rounding: config.ui_window_rounding,
             rounding_mode: config.ui_rounding_mode,
         };
-        if let Some(json) = crate::core::theme::apply_seed(&context, params, &hachimi.game.data_dir) {
+        if let Some(json) = crate::core::theme::apply_seed(&context, params, &hachimi.game.data_dir)
+        {
             let mut updated_config = config.clone();
             updated_config.ui_theme_json = serde_json::from_str(&json).ok();
             let _ = hachimi.save_config(&updated_config);
@@ -527,13 +555,66 @@ impl Gui {
 
         proportional_fonts.clear();
 
-        add_font!(fonts, proportional_fonts, "GoogleSansFlex.ttf");
+        // Primary Latin UI font: GoogleSansRegular (em=1000, asc=966, desc=-286, xH=510, capH=716)
+        add_font!(fonts, proportional_fonts, "GoogleSansRegular.ttf");
         add_font!(fonts, proportional_fonts, "MaterialSymbolsOutlined.ttf");
-        add_font!(fonts, proportional_fonts, "HarmonyOSSansRegularMerged.ttf");
-        add_font!(fonts, proportional_fonts, "MPLUS1-Regular.ttf");
-        add_font!(fonts, proportional_fonts, "Pretendard-Regular.ttf");
+        // Fallback CJK fonts tweaked to align baseline & cap height with GoogleSansRegular.
+        add_font!(
+            fonts,
+            proportional_fonts,
+            "HarmonyOSSansRegularMerged.ttf",
+            egui::FontTweak {
+                scale: 1.0,
+                y_offset_factor: 0.038,
+                y_offset: 0.0,
+            }
+        );
+        add_font!(
+            fonts,
+            proportional_fonts,
+            "MPLUS1-Regular.ttf",
+            egui::FontTweak {
+                scale: 0.98,
+                y_offset_factor: -0.02,
+                y_offset: 0.0,
+            }
+        );
+        add_font!(
+            fonts,
+            proportional_fonts,
+            "Pretendard-Regular.ttf",
+            egui::FontTweak {
+                scale: 1.0,
+                y_offset_factor: 0.014,
+                y_offset: 0.0,
+            }
+        );
 
         fonts
+    }
+
+    fn apply_text_style(style: &mut egui::Style) {
+        use egui::{FontFamily, FontId, TextStyle};
+        style.text_styles.insert(
+            TextStyle::Small,
+            FontId::new(11.0, FontFamily::Proportional),
+        );
+        style.text_styles.insert(
+            TextStyle::Body,
+            FontId::new(14.0, FontFamily::Proportional),
+        );
+        style.text_styles.insert(
+            TextStyle::Button,
+            FontId::new(14.0, FontFamily::Proportional),
+        );
+        style.text_styles.insert(
+            TextStyle::Heading,
+            FontId::new(16.0, FontFamily::Proportional),
+        );
+        style.text_styles.insert(
+            TextStyle::Monospace,
+            FontId::new(13.0, FontFamily::Monospace),
+        );
     }
 
     pub fn set_screen_size(&mut self, width: i32, height: i32) {
@@ -546,15 +627,39 @@ impl Gui {
 
         let enable_gui_landscape_ratio = {
             #[cfg(target_os = "windows")]
-            { Hachimi::instance().config.load().windows.enable_gui_landscape_ratio }
+            {
+                Hachimi::instance()
+                    .config
+                    .load()
+                    .windows
+                    .enable_gui_landscape_ratio
+            }
             #[cfg(target_os = "android")]
-            { Hachimi::instance().config.load().android.enable_gui_landscape_ratio }
+            {
+                Hachimi::instance()
+                    .config
+                    .load()
+                    .android
+                    .enable_gui_landscape_ratio
+            }
         };
         let gui_landscape_ratio = {
             #[cfg(target_os = "windows")]
-            { Hachimi::instance().config.load().windows.gui_landscape_ratio }
+            {
+                Hachimi::instance()
+                    .config
+                    .load()
+                    .windows
+                    .gui_landscape_ratio
+            }
             #[cfg(target_os = "android")]
-            { Hachimi::instance().config.load().android.gui_landscape_ratio }
+            {
+                Hachimi::instance()
+                    .config
+                    .load()
+                    .android
+                    .gui_landscape_ratio
+            }
         };
 
         let pixels_per_point = compute_pixels_per_point(
@@ -675,7 +780,9 @@ impl Gui {
                         0,
                     );
 
-                    if let Ok(sm_class) = crate::il2cpp::symbols::get_class(image, c"Gallop", c"SceneManager") {
+                    if let Ok(sm_class) =
+                        crate::il2cpp::symbols::get_class(image, c"Gallop", c"SceneManager")
+                    {
                         cache.scene_manager_class = sm_class as usize;
                         cache.scene_manager_get_instance =
                             crate::il2cpp::api::il2cpp_class_get_method_from_name(
@@ -707,10 +814,7 @@ impl Gui {
                     cache.photo_library_field,
                 )
             };
-            if get_instance_method == 0
-                || get_current_time_addr == 0
-                || get_total_time_addr == 0
-            {
+            if get_instance_method == 0 || get_current_time_addr == 0 || get_total_time_addr == 0 {
                 return;
             }
 
@@ -763,7 +867,11 @@ impl Gui {
                     std::ptr::null_mut(),
                     &mut exc,
                 );
-                if !exc.is_null() { std::ptr::null_mut() } else { obj }
+                if !exc.is_null() {
+                    std::ptr::null_mut()
+                } else {
+                    obj
+                }
             };
             if director.is_null() {
                 return;
@@ -780,7 +888,8 @@ impl Gui {
                 return;
             }
 
-            if config.live_playback_loop && current >= total - 0.1
+            if config.live_playback_loop
+                && current >= total - 0.1
                 && crate::core::live_utils::should_loop_restart(current, total)
             {
                 crate::core::live_utils::begin_live_drag();
@@ -812,8 +921,8 @@ impl Gui {
 
             let curr_m = (current / 60.0).floor() as i32;
             let curr_s = (current % 60.0).floor() as i32;
-            let tot_m  = (total  / 60.0).floor() as i32;
-            let tot_s  = (total  % 60.0).floor() as i32;
+            let tot_m = (total / 60.0).floor() as i32;
+            let tot_s = (total % 60.0).floor() as i32;
 
             let surface_container = get_global_color("surfaceContainer");
             let on_surface_variant = get_global_color("onSurfaceVariant");
@@ -837,76 +946,90 @@ impl Gui {
             };
 
             let (_, safe_bottom) = get_safe_insets(ctx);
-            let slider_offset = if is_portrait(ctx) { 72.0 * scale } else { 24.0 * scale };
+            let slider_offset = if is_portrait(ctx) {
+                72.0 * scale
+            } else {
+                24.0 * scale
+            };
             egui::Area::new(egui::Id::new("live_slider_area"))
-                .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -(slider_offset + safe_bottom)))
+                .anchor(
+                    egui::Align2::CENTER_BOTTOM,
+                    egui::vec2(0.0, -(slider_offset + safe_bottom)),
+                )
                 .order(egui::Order::Middle)
                 .show(ctx, |ui| {
                     egui::Frame::NONE
                         .fill(fill)
                         .corner_radius(egui::CornerRadius::same(cr))
                         .shadow(egui::Shadow {
-                            blur:   (6.0 * scale) as u8,
+                            blur: (6.0 * scale) as u8,
                             spread: 0,
                             offset: [0, (2.0 * scale) as i8],
-                            color:  egui::Color32::from_black_alpha(36),
+                            color: egui::Color32::from_black_alpha(36),
                         })
                         .inner_margin(egui::Margin::symmetric(
                             (16.0 * scale) as i8,
                             (6.0 * scale) as i8,
                         ))
                         .show(ui, |ui| {
-                            ui.set_width(ctx.content_rect().width() * if is_portrait(ctx) { 0.78 } else { 0.60 });
-
-                            let time_font = egui::FontId::new(
-                                10.5 * scale,
-                                egui::FontFamily::Proportional,
+                            ui.set_width(
+                                ctx.content_rect().width()
+                                    * if is_portrait(ctx) { 0.78 } else { 0.60 },
                             );
 
-                            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                                ui.add(egui::Label::new(
-                                    egui::RichText::new(format!("{:02}:{:02}", curr_m, curr_s))
-                                        .font(time_font.clone())
-                                        .color(on_surface_variant),
-                                ));
+                            let time_font =
+                                egui::FontId::new(10.5 * scale, egui::FontFamily::Proportional);
 
-                                let label_w = 28.0 * scale;
-                                let slider_w = (ui.available_width() - label_w
-                                    - ui.spacing().item_spacing.x * 2.0)
-                                    .max(40.0);
+                            ui.with_layout(
+                                egui::Layout::left_to_right(egui::Align::Center),
+                                |ui| {
+                                    ui.add(egui::Label::new(
+                                        egui::RichText::new(format!("{:02}:{:02}", curr_m, curr_s))
+                                            .font(time_font.clone())
+                                            .color(on_surface_variant),
+                                    ));
 
-                                ui.spacing_mut().slider_width = slider_w;
-                                let res = ui.add(
-                                    MaterialSlider::new(&mut current, 0.0..=total)
-                                        .show_value(false)
-                                        .show_value_indicator(true)
-                                        .compact()
-                                        .width(slider_w),
-                                );
-                                if res.drag_started() {
-                                    crate::core::live_utils::begin_live_drag();
-                                }
-                                if res.changed() {
-                                    crate::core::live_utils::move_live_playback(current);
-                                }
-                                if res.drag_stopped() {
-                                    crate::core::live_utils::end_live_drag();
-                                }
+                                    let label_w = 28.0 * scale;
+                                    let slider_w = (ui.available_width()
+                                        - label_w
+                                        - ui.spacing().item_spacing.x * 2.0)
+                                        .max(40.0);
 
-                                ui.add(egui::Label::new(
-                                    egui::RichText::new(format!("{:02}:{:02}", tot_m, tot_s))
-                                        .font(time_font)
-                                        .color(on_surface_variant),
-                                ));
-                            });
+                                    ui.spacing_mut().slider_width = slider_w;
+                                    let res = ui.add(
+                                        MaterialSlider::new(&mut current, 0.0..=total)
+                                            .show_value(false)
+                                            .show_value_indicator(true)
+                                            .compact()
+                                            .width(slider_w),
+                                    );
+                                    if res.drag_started() {
+                                        crate::core::live_utils::begin_live_drag();
+                                    }
+                                    if res.changed() {
+                                        crate::core::live_utils::move_live_playback(current);
+                                    }
+                                    if res.drag_stopped() {
+                                        crate::core::live_utils::end_live_drag();
+                                    }
+
+                                    ui.add(egui::Label::new(
+                                        egui::RichText::new(format!("{:02}:{:02}", tot_m, tot_s))
+                                            .font(time_font)
+                                            .color(on_surface_variant),
+                                    ));
+                                },
+                            );
                         });
                 });
         }
     }
 
     pub fn race_slider_showing() -> bool {
-        use crate::il2cpp::hook::umamusume::{RaceHorseManagerBase, RaceManagerReplayBase, SceneManager};
         use crate::core::race_director;
+        use crate::il2cpp::hook::umamusume::{
+            RaceHorseManagerBase, RaceManagerReplayBase, SceneManager,
+        };
 
         let config = Hachimi::instance().config.load();
         let is_dragging = RACE_SLIDER_DRAGGING.load(atomic::Ordering::Acquire);
@@ -951,7 +1074,12 @@ impl Gui {
             RACE_SLIDER_MUSIC_VALID.store(false, atomic::Ordering::Release);
             RACE_SLIDER_TARGET_TIME.store(0, atomic::Ordering::Release);
             // Reset the fade timer so the slider starts fully visible next time.
-            ctx.data_mut(|d| d.insert_temp(egui::Id::new("race_slider_activity"), std::time::Instant::now()));
+            ctx.data_mut(|d| {
+                d.insert_temp(
+                    egui::Id::new("race_slider_activity"),
+                    std::time::Instant::now(),
+                )
+            });
             return;
         }
 
@@ -1013,7 +1141,11 @@ impl Gui {
         };
 
         let (_, safe_bottom) = get_safe_insets(ctx);
-        let slider_offset = if is_portrait(ctx) { 72.0 * scale } else { 24.0 * scale };
+        let slider_offset = if is_portrait(ctx) {
+            72.0 * scale
+        } else {
+            24.0 * scale
+        };
 
         // Fade the slider to 25% opacity after 2s of no interaction/hover,
         // same as the playback button. Activity resets on drag or hover.
@@ -1022,7 +1154,8 @@ impl Gui {
         const SLIDER_DIM_ALPHA: f32 = 0.25;
         let slider_activity_id = egui::Id::new("race_slider_activity");
         let slider_last_activity: std::time::Instant = ctx.data(|d| {
-            d.get_temp(slider_activity_id).unwrap_or_else(std::time::Instant::now)
+            d.get_temp(slider_activity_id)
+                .unwrap_or_else(std::time::Instant::now)
         });
         let slider_elapsed = slider_last_activity.elapsed().as_secs_f32();
         let slider_alpha = if slider_elapsed < SLIDER_FADE_DELAY {
@@ -1033,17 +1166,23 @@ impl Gui {
         };
         // Recompute fill with fade alpha applied.
         let fill_faded = egui::Color32::from_rgba_unmultiplied(
-            fill.r(), fill.g(), fill.b(),
+            fill.r(),
+            fill.g(),
+            fill.b(),
             (fill.a() as f32 * slider_alpha) as u8,
         );
 
         egui::Area::new(egui::Id::new("race_slider_area"))
-            .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -(slider_offset + safe_bottom)))
+            .anchor(
+                egui::Align2::CENTER_BOTTOM,
+                egui::vec2(0.0, -(slider_offset + safe_bottom)),
+            )
             .order(egui::Order::Middle)
             .show(ctx, |ui| {
                 // Keep repainting during the fade animation.
                 if slider_elapsed >= SLIDER_FADE_DELAY
-                    && slider_elapsed < SLIDER_FADE_DELAY + SLIDER_FADE_DURATION {
+                    && slider_elapsed < SLIDER_FADE_DELAY + SLIDER_FADE_DURATION
+                {
                     ui.ctx().request_repaint();
                 }
                 egui::Frame::NONE
@@ -1060,17 +1199,17 @@ impl Gui {
                         (6.0 * scale) as i8,
                     ))
                     .show(ui, |ui| {
-                        ui.set_width(ctx.content_rect().width() * if is_portrait(ctx) { 0.78 } else { 0.60 });
+                        ui.set_width(
+                            ctx.content_rect().width() * if is_portrait(ctx) { 0.78 } else { 0.60 },
+                        );
 
                         let curr_m = (current / 60.0).floor() as i32;
                         let curr_s = (current % 60.0).floor() as i32;
                         let tot_m = (total / 60.0).floor() as i32;
                         let tot_s = (total % 60.0).floor() as i32;
 
-                        let time_font = egui::FontId::new(
-                            10.5 * scale,
-                            egui::FontFamily::Proportional,
-                        );
+                        let time_font =
+                            egui::FontId::new(10.5 * scale, egui::FontFamily::Proportional);
 
                         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                             ui.add(egui::Label::new(
@@ -1080,7 +1219,8 @@ impl Gui {
                             ));
 
                             let label_w = 28.0 * scale;
-                            let slider_w = (ui.available_width() - label_w
+                            let slider_w = (ui.available_width()
+                                - label_w
                                 - ui.spacing().item_spacing.x * 2.0)
                                 .max(40.0);
 
@@ -1106,17 +1246,22 @@ impl Gui {
                             }
 
                             if res.changed() {
-                                RACE_SLIDER_TARGET_TIME.store(current.to_bits(), atomic::Ordering::Release);
+                                RACE_SLIDER_TARGET_TIME
+                                    .store(current.to_bits(), atomic::Ordering::Release);
                                 RACE_SLIDER_PENDING.store(true, atomic::Ordering::Release);
                             }
 
-                            if res.drag_stopped() && RACE_SLIDER_DRAGGING.swap(false, atomic::Ordering::AcqRel) {
+                            if res.drag_stopped()
+                                && RACE_SLIDER_DRAGGING.swap(false, atomic::Ordering::AcqRel)
+                            {
                                 RACE_SLIDER_END_REQUESTED.store(true, atomic::Ordering::Release);
                             }
 
                             // Reset fade timer on any interaction or hover.
                             if res.hovered() || res.dragged() || res.drag_started() {
-                                ui.ctx().data_mut(|d| d.insert_temp(slider_activity_id, std::time::Instant::now()));
+                                ui.ctx().data_mut(|d| {
+                                    d.insert_temp(slider_activity_id, std::time::Instant::now())
+                                });
                             }
 
                             ui.add(egui::Label::new(
@@ -1130,8 +1275,10 @@ impl Gui {
     }
 
     pub fn race_playback_button_showing() -> bool {
-        use crate::il2cpp::hook::umamusume::{RaceHorseManagerBase, RaceManagerReplayBase, SceneManager};
         use crate::core::race_director;
+        use crate::il2cpp::hook::umamusume::{
+            RaceHorseManagerBase, RaceManagerReplayBase, SceneManager,
+        };
 
         let config = Hachimi::instance().config.load();
         config.race_playback_slider
@@ -1150,7 +1297,12 @@ impl Gui {
 
         if !Self::race_playback_button_showing() {
             // Reset the fade timer so the button starts fully visible next time.
-            ctx.data_mut(|d| d.insert_temp(egui::Id::new("race_playback_btn_activity"), std::time::Instant::now()));
+            ctx.data_mut(|d| {
+                d.insert_temp(
+                    egui::Id::new("race_playback_btn_activity"),
+                    std::time::Instant::now(),
+                )
+            });
             return;
         }
 
@@ -1189,7 +1341,8 @@ impl Gui {
         const DIM_ALPHA: f32 = 0.25;
         let activity_id = egui::Id::new("race_playback_btn_activity");
         let last_activity: std::time::Instant = ctx.data(|d| {
-            d.get_temp(activity_id).unwrap_or_else(std::time::Instant::now)
+            d.get_temp(activity_id)
+                .unwrap_or_else(std::time::Instant::now)
         });
         let elapsed = last_activity.elapsed().as_secs_f32();
         let alpha = if elapsed < FADE_DELAY_SECS {
@@ -1207,20 +1360,39 @@ impl Gui {
                 ui.set_max_size(egui::Vec2::splat(btn_size));
 
                 // Apply alpha to the whole button via visual override.
-                ui.visuals_mut().widgets.inactive.weak_bg_fill =
-                    ui.visuals().widgets.inactive.weak_bg_fill.linear_multiply(alpha);
-                ui.visuals_mut().widgets.inactive.fg_stroke.color =
-                    ui.visuals().widgets.inactive.fg_stroke.color.linear_multiply(alpha);
-                ui.visuals_mut().widgets.hovered.weak_bg_fill =
-                    ui.visuals().widgets.hovered.weak_bg_fill.linear_multiply(alpha);
-                ui.visuals_mut().widgets.hovered.fg_stroke.color =
-                    ui.visuals().widgets.hovered.fg_stroke.color.linear_multiply(alpha);
+                ui.visuals_mut().widgets.inactive.weak_bg_fill = ui
+                    .visuals()
+                    .widgets
+                    .inactive
+                    .weak_bg_fill
+                    .linear_multiply(alpha);
+                ui.visuals_mut().widgets.inactive.fg_stroke.color = ui
+                    .visuals()
+                    .widgets
+                    .inactive
+                    .fg_stroke
+                    .color
+                    .linear_multiply(alpha);
+                ui.visuals_mut().widgets.hovered.weak_bg_fill = ui
+                    .visuals()
+                    .widgets
+                    .hovered
+                    .weak_bg_fill
+                    .linear_multiply(alpha);
+                ui.visuals_mut().widgets.hovered.fg_stroke.color = ui
+                    .visuals()
+                    .widgets
+                    .hovered
+                    .fg_stroke
+                    .color
+                    .linear_multiply(alpha);
 
                 let btn = egui::Button::new(
                     egui::RichText::new(icon)
                         .size(24.0 * scale)
                         .color(egui::Color32::WHITE.linear_multiply(alpha)),
-                ).min_size(egui::Vec2::splat(btn_size));
+                )
+                .min_size(egui::Vec2::splat(btn_size));
 
                 ui.with_layout(
                     egui::Layout::centered_and_justified(egui::Direction::TopDown),
@@ -1241,7 +1413,9 @@ impl Gui {
                         }
 
                         // Keep repainting during the fade so it animates smoothly.
-                        if elapsed >= FADE_DELAY_SECS && elapsed < FADE_DELAY_SECS + FADE_DURATION_SECS {
+                        if elapsed >= FADE_DELAY_SECS
+                            && elapsed < FADE_DELAY_SECS + FADE_DURATION_SECS
+                        {
                             ctx.request_repaint();
                         }
                     },
@@ -1291,7 +1465,9 @@ impl Gui {
         }
 
         let live_rounding = Hachimi::instance().config.load().ui_window_rounding;
-        if (self.window_rounding - live_rounding).abs() > f32::EPSILON || self.gui_scale != live_scale {
+        if (self.window_rounding - live_rounding).abs() > f32::EPSILON
+            || self.gui_scale != live_scale
+        {
             self.window_rounding = live_rounding;
             egui_material3::theme::set_global_corner_radius(Some(live_rounding));
             let cr = egui::CornerRadius::same(live_rounding.round() as u8);
@@ -1437,7 +1613,11 @@ impl Gui {
         // catch_unwind: new, less-battle-tested code drawn every frame - a panic here
         // must not take the whole process down (see GameSystem_Update's identical
         // wrapping of race_telemetry::collect_frame for the same reasoning).
-        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| race_director_hud::run(&ctx))).is_err() {
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            race_director_hud::run(&ctx)
+        }))
+        .is_err()
+        {
             error!("race_director_hud::run PANICKED (caught)");
         }
         self.run_windows();
@@ -1450,7 +1630,10 @@ impl Gui {
         // layer the pointer just pressed on, save it, and re-promote it every frame until
         // the user clicks something else.
         if let Some(pos) = ctx.input(|i| {
-            i.pointer.any_pressed().then(|| i.pointer.interact_pos()).flatten()
+            i.pointer
+                .any_pressed()
+                .then(|| i.pointer.interact_pos())
+                .flatten()
         }) {
             let pressed_layer = ctx.layer_id_at(pos);
             // Only track Order::Middle layers (app windows and HUD panels).
@@ -1465,7 +1648,9 @@ impl Gui {
         // Also update top_layer on scroll so that scrolling a window brings it to
         // the front — otherwise the HUD panels keep stealing focus and the scroll
         // events go to the wrong layer.
-        if ctx.input(|i| i.smooth_scroll_delta != egui::Vec2::ZERO || i.raw_scroll_delta != egui::Vec2::ZERO) {
+        if ctx.input(|i| {
+            i.smooth_scroll_delta != egui::Vec2::ZERO || i.raw_scroll_delta != egui::Vec2::ZERO
+        }) {
             if let Some(pos) = ctx.input(|i| i.pointer.hover_pos()) {
                 if let Some(layer) = ctx.layer_id_at(pos) {
                     if layer.order == egui::Order::Middle {
@@ -1487,8 +1672,8 @@ impl Gui {
             });
             let is_live_slider = layer.id == egui::Id::new("live_slider_area")
                 && IS_LIVE_SLIDER_ACTIVE.load(atomic::Ordering::Relaxed);
-            let is_race_slider = layer.id == egui::Id::new("race_slider_area")
-                && Self::race_slider_showing();
+            let is_race_slider =
+                layer.id == egui::Id::new("race_slider_area") && Self::race_slider_showing();
             let is_hud = race_director_hud::showing() && !is_live_slider && !is_race_slider;
             let is_alive = is_open_window || is_live_slider || is_race_slider || is_hud;
             if is_alive && ctx.memory(|m| m.areas().visible_last_frame(&layer)) {
@@ -1502,12 +1687,15 @@ impl Gui {
         #[cfg(target_os = "android")]
         self.run_freecam_touch_controls(&ctx);
         // actively_using_pointer: egui is actively processing a drag/click/keyboard event.
-        let actively_using_pointer = self.context.wants_pointer_input()
-            || self.context.wants_keyboard_input();
+        let actively_using_pointer =
+            self.context.wants_pointer_input() || self.context.wants_keyboard_input();
 
         // Point-in-layer: which specific overlay area is the pointer directly over.
         let pointer_pos = self.context.input(|i| {
-            i.pointer.hover_pos().or_else(|| i.pointer.interact_pos()).or_else(|| i.pointer.latest_pos())
+            i.pointer
+                .hover_pos()
+                .or_else(|| i.pointer.interact_pos())
+                .or_else(|| i.pointer.latest_pos())
         });
         let pointer_layer = pointer_pos.and_then(|pos| self.context.layer_id_at(pos));
         let over_race_slider = pointer_layer
@@ -1522,11 +1710,18 @@ impl Gui {
         // over_hud: pointer is over a Middle-order layer that isn't one of the named
         // overlay areas — i.e. a HUD window panel.
         let over_hud = race_director_hud::showing()
-            && pointer_layer.map(|l| l.order == egui::Order::Middle).unwrap_or(false)
-            && !over_race_slider && !over_live_slider && !over_playback_btn;
+            && pointer_layer
+                .map(|l| l.order == egui::Order::Middle)
+                .unwrap_or(false)
+            && !over_race_slider
+            && !over_live_slider
+            && !over_playback_btn;
 
-        let is_hovering_window = pointer_layer.map(|l| l.order == egui::Order::Middle).unwrap_or(false);
-        let is_hovering_sidebar = self.show_menu && pointer_pos.map_or(false, |pos| pos.x <= get_menu_width());
+        let is_hovering_window = pointer_layer
+            .map(|l| l.order == egui::Order::Middle)
+            .unwrap_or(false);
+        let is_hovering_sidebar =
+            self.show_menu && pointer_pos.map_or(false, |pos| pos.x <= get_menu_width());
         let is_hovering_gui = is_hovering_window || is_hovering_sidebar;
         let has_scroll = self.context.input(|i| {
             i.smooth_scroll_delta != egui::Vec2::ZERO || i.raw_scroll_delta != egui::Vec2::ZERO
@@ -1547,7 +1742,12 @@ impl Gui {
         // is visible. Tells the Windows wnd_proc / Android input hook to enter the egui
         // processing path. Fine-grained blocking is handled by WANTS_INPUT below.
         IS_CONSUMING_INPUT.store(
-            self.is_consuming_input() || live_slider_active || race_slider_input || race_playback_button_input || race_director_input || free_camera_input_capture,
+            self.is_consuming_input()
+                || live_slider_active
+                || race_slider_input
+                || race_playback_button_input
+                || race_director_input
+                || free_camera_input_capture,
             atomic::Ordering::Release,
         );
 
@@ -1555,12 +1755,12 @@ impl Gui {
         // input. Overlay elements only block game input when the pointer is directly over
         // them. Sidebar/app windows block when actively processing any pointer/keyboard,
         // or hovering/scrolling within a window or sidebar.
-        let overlay_captured = over_race_slider || over_live_slider || over_playback_btn || over_hud;
-        let window_captured = self.is_consuming_input() && (actively_using_pointer || is_hovering_gui || has_scroll);
+        let overlay_captured =
+            over_race_slider || over_live_slider || over_playback_btn || over_hud;
+        let window_captured =
+            self.is_consuming_input() && (actively_using_pointer || is_hovering_gui || has_scroll);
         WANTS_INPUT.store(
-            window_captured
-                || overlay_captured
-                || free_camera_input_capture,
+            window_captured || overlay_captured || free_camera_input_capture,
             atomic::Ordering::Release,
         );
 
@@ -1584,11 +1784,17 @@ impl Gui {
         let text = egui::Color32::WHITE.linear_multiply(alpha);
 
         egui::Area::new(egui::Id::new("free_camera_overlay"))
-            .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-16.0 * scale, 16.0 * scale))
+            .anchor(
+                egui::Align2::RIGHT_TOP,
+                egui::vec2(-16.0 * scale, 16.0 * scale),
+            )
             .show(ctx, |ui| {
                 egui::Frame::NONE
                     .fill(fill)
-                    .inner_margin(egui::Margin::symmetric((10.0 * scale) as i8, (6.0 * scale) as i8))
+                    .inner_margin(egui::Margin::symmetric(
+                        (10.0 * scale) as i8,
+                        (6.0 * scale) as i8,
+                    ))
                     .corner_radius(6.0 * scale)
                     .show(ui, |ui| {
                         ui.set_min_width(260.0 * scale);
@@ -1674,9 +1880,7 @@ impl Gui {
             }
         } else if scene == free_camera::CameraScene::Race {
             let race_manager = RaceManager::instance();
-            if race_manager.is_null()
-                || RaceManager::get__horseManager(race_manager).is_null()
-            {
+            if race_manager.is_null() || RaceManager::get__horseManager(race_manager).is_null() {
                 FREE_CAMERA_TOUCH_RIGHT_TOP.store(0, atomic::Ordering::Release);
                 free_camera::set_touch_control_rects(free_camera::TouchControlRects::default());
                 free_camera::set_touch_hold_state(free_camera::TouchHoldState::default());
@@ -1702,7 +1906,8 @@ impl Gui {
             .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, top_margin))
             .show(ctx, |ui| {
                 let mut btn = egui::Button::new(
-                    egui::RichText::new(t!("free_camera.touch_controls_toggle")).size(15.0 * touch_scale)
+                    egui::RichText::new(t!("free_camera.touch_controls_toggle"))
+                        .size(15.0 * touch_scale),
                 )
                 .min_size(egui::vec2(0.0, 32.0 * touch_scale))
                 .selected(controls_open);
@@ -1732,7 +1937,11 @@ impl Gui {
         } else {
             (screen.height() * 0.11).clamp(44.0 * touch_scale, 96.0 * touch_scale)
         };
-        let slider_clearance = if is_landscape { 104.0 * scale } else { 108.0 * scale };
+        let slider_clearance = if is_landscape {
+            104.0 * scale
+        } else {
+            108.0 * scale
+        };
         let bottom_margin = if slider_visible {
             base_bottom.max(slider_clearance)
         } else {
@@ -1757,9 +1966,8 @@ impl Gui {
         let dpad_left = screen.left() + side_margin;
 
         let hold = free_camera::touch_hold_state();
-        let to_rect = |r: egui::Rect| {
-            free_camera::TouchRect::new(r.min.x, r.min.y, r.max.x, r.max.y)
-        };
+        let to_rect =
+            |r: egui::Rect| free_camera::TouchRect::new(r.min.x, r.min.y, r.max.x, r.max.y);
         let mut rects = free_camera::TouchControlRects {
             visible: true,
             dpad_bounds: Some(free_camera::TouchRect::new(
@@ -1878,7 +2086,9 @@ impl Gui {
                             action_btn_size,
                             action_icon_size,
                             false,
-                        ).clicked() {
+                        )
+                        .clicked()
+                        {
                             free_camera::touch_reset();
                         }
                         if Self::icon_touch_button(
@@ -1887,7 +2097,9 @@ impl Gui {
                             action_btn_size,
                             action_icon_size,
                             false,
-                        ).clicked() {
+                        )
+                        .clicked()
+                        {
                             free_camera::touch_cycle_mode();
                         }
                     });
@@ -1899,7 +2111,9 @@ impl Gui {
                             action_btn_size,
                             action_icon_size,
                             false,
-                        ).clicked() {
+                        )
+                        .clicked()
+                        {
                             free_camera::touch_reset();
                         }
                         if Self::icon_touch_button(
@@ -1908,7 +2122,9 @@ impl Gui {
                             action_btn_size,
                             action_icon_size,
                             false,
-                        ).clicked() {
+                        )
+                        .clicked()
+                        {
                             free_camera::touch_cycle_mode();
                         }
                     });
@@ -1922,8 +2138,10 @@ impl Gui {
         let mut right_cluster_top = up_down_top;
 
         if is_follow || show_targets || show_parts {
-            let full_rows = usize::from(is_follow) + usize::from(show_targets) + usize::from(show_parts);
-            let full_h = full_rows as f32 * action_btn_size.y + (full_rows.saturating_sub(1)) as f32 * gap;
+            let full_rows =
+                usize::from(is_follow) + usize::from(show_targets) + usize::from(show_parts);
+            let full_h =
+                full_rows as f32 * action_btn_size.y + (full_rows.saturating_sub(1)) as f32 * gap;
             let avail_right_h = up_down_top - 10.0 * touch_scale - top_safe_y;
             let merge_flip_with_targets = is_follow && show_targets && avail_right_h < full_h;
             let effective_rows = if merge_flip_with_targets {
@@ -1940,8 +2158,8 @@ impl Gui {
             } else {
                 1
             };
-            let right_w = right_cols as f32 * action_btn_size.x
-                + (right_cols.saturating_sub(1)) as f32 * gap;
+            let right_w =
+                right_cols as f32 * action_btn_size.x + (right_cols.saturating_sub(1)) as f32 * gap;
             let right_x = screen.right() - side_margin - right_w;
             let right_gap_above_updown = if is_landscape {
                 14.0 * touch_scale
@@ -1969,7 +2187,9 @@ impl Gui {
                                     action_btn_size,
                                     action_icon_size,
                                     false,
-                                ).clicked() {
+                                )
+                                .clicked()
+                                {
                                     free_camera::touch_reverse();
                                 }
                             });
@@ -1995,7 +2215,9 @@ impl Gui {
                                     action_btn_size,
                                     action_icon_size,
                                     false,
-                                ).clicked() {
+                                )
+                                .clicked()
+                                {
                                     free_camera::touch_previous_target();
                                 }
                                 if Self::icon_touch_button(
@@ -2004,7 +2226,9 @@ impl Gui {
                                     action_btn_size,
                                     action_icon_size,
                                     false,
-                                ).clicked() {
+                                )
+                                .clicked()
+                                {
                                     free_camera::touch_next_target();
                                 }
                             });
@@ -2022,7 +2246,9 @@ impl Gui {
                                     action_btn_size,
                                     action_icon_size,
                                     false,
-                                ).clicked() {
+                                )
+                                .clicked()
+                                {
                                     free_camera::touch_previous_live_part();
                                 }
                                 if Self::icon_touch_button(
@@ -2031,7 +2257,9 @@ impl Gui {
                                     action_btn_size,
                                     action_icon_size,
                                     false,
-                                ).clicked() {
+                                )
+                                .clicked()
+                                {
                                     free_camera::touch_next_live_part();
                                 }
                             });
@@ -2081,7 +2309,9 @@ impl Gui {
                 let cfg = Hachimi::instance().config.load();
                 let rounding = cfg.ui_window_rounding;
                 let corner_radius = match cfg.ui_rounding_mode {
-                    hachimi::UiRoundingMode::All | hachimi::UiRoundingMode::Cards => rounding * scale,
+                    hachimi::UiRoundingMode::All | hachimi::UiRoundingMode::Cards => {
+                        rounding * scale
+                    }
                     hachimi::UiRoundingMode::Windows => 12.0 * scale,
                 };
 
@@ -2091,9 +2321,12 @@ impl Gui {
                 let splash_fill = {
                     match cfg.ui_translucency_mode {
                         hachimi::UiTranslucencyMode::None => splash_base,
-                        hachimi::UiTranslucencyMode::Overlay | hachimi::UiTranslucencyMode::Full => {
+                        hachimi::UiTranslucencyMode::Overlay
+                        | hachimi::UiTranslucencyMode::Full => {
                             egui::Color32::from_rgba_unmultiplied(
-                                splash_base.r(), splash_base.g(), splash_base.b(),
+                                splash_base.r(),
+                                splash_base.g(),
+                                splash_base.b(),
                                 cfg.ui_surface_alpha,
                             )
                         }
@@ -2103,7 +2336,10 @@ impl Gui {
                 let border_stroke = egui::Stroke::new(
                     1.0 * scale,
                     egui::Color32::from_rgba_unmultiplied(
-                        outline_color.r(), outline_color.g(), outline_color.b(), 90,
+                        outline_color.r(),
+                        outline_color.g(),
+                        outline_color.b(),
+                        90,
                     ),
                 );
 
@@ -2131,7 +2367,10 @@ impl Gui {
                         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                             ui.spacing_mut().item_spacing.x = 8.0 * scale;
 
-                            ui.add(Self::icon(ctx).fit_to_exact_size(egui::Vec2::new(30.0 * scale, 30.0 * scale)));
+                            ui.add(
+                                Self::icon(ctx)
+                                    .fit_to_exact_size(egui::Vec2::new(30.0 * scale, 30.0 * scale)),
+                            );
 
                             ui.vertical(|ui| {
                                 ui.spacing_mut().item_spacing.y = 2.0 * scale;
@@ -2144,28 +2383,36 @@ impl Gui {
                                             .color(get_global_color("onSurface")),
                                     ));
 
-                                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                        let version_bg = get_global_color("primaryContainer");
-                                        let version_fg = get_global_color("onPrimaryContainer");
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            let version_bg = get_global_color("primaryContainer");
+                                            let version_fg = get_global_color("onPrimaryContainer");
 
-                                        egui::Frame::NONE
-                                            .fill(egui::Color32::from_rgba_unmultiplied(
-                                                version_bg.r(), version_bg.g(), version_bg.b(), 180,
-                                            ))
-                                            .corner_radius(egui::CornerRadius::same(99))
-                                            .inner_margin(egui::Margin::symmetric(
-                                                (6.0 * scale) as i8,
-                                                (2.0 * scale) as i8,
-                                            ))
-                                            .show(ui, |ui| {
-                                                ui.add(egui::Label::new(
-                                                    egui::RichText::new(env!("HACHIMI_DISPLAY_VERSION"))
+                                            egui::Frame::NONE
+                                                .fill(egui::Color32::from_rgba_unmultiplied(
+                                                    version_bg.r(),
+                                                    version_bg.g(),
+                                                    version_bg.b(),
+                                                    180,
+                                                ))
+                                                .corner_radius(egui::CornerRadius::same(99))
+                                                .inner_margin(egui::Margin::symmetric(
+                                                    (6.0 * scale) as i8,
+                                                    (2.0 * scale) as i8,
+                                                ))
+                                                .show(ui, |ui| {
+                                                    ui.add(egui::Label::new(
+                                                        egui::RichText::new(env!(
+                                                            "HACHIMI_DISPLAY_VERSION"
+                                                        ))
                                                         .color(version_fg)
                                                         .size(9.5 * scale)
                                                         .strong(),
-                                                ));
-                                            });
-                                    });
+                                                    ));
+                                                });
+                                        },
+                                    );
                                 });
 
                                 // Hint rows — split on \n so each line gets its own
@@ -2208,483 +2455,592 @@ impl Gui {
                 }
             }
 
-            let panel_res =
-                egui::SidePanel::left(egui::Id::new("hachimi_menu").with(salt.to_bits()))
-                    .min_width(min_w)
-                    .max_width(max_w)
-                    .default_width((240.0 * scale).min(screen_w * 0.75))
-                    .show_animated(ctx, self.show_menu, |ui| {
+            let panel_res = egui::SidePanel::left(
+                egui::Id::new("hachimi_menu").with(salt.to_bits()),
+            )
+            .min_width(min_w)
+            .max_width(max_w)
+            .default_width((240.0 * scale).min(screen_w * 0.75))
+            .show_animated(ctx, self.show_menu, |ui| {
+                let (safe_top, _) = get_safe_insets(ctx);
+                if safe_top > 0.0 {
+                    ui.add_space(safe_top);
+                }
 
-                        let (safe_top, _) = get_safe_insets(ctx);
-                        if safe_top > 0.0 {
-                            ui.add_space(safe_top);
-                        }
+                ui.with_layout(egui::Layout::top_down_justified(egui::Align::TOP), |ui| {
+                    ui.spacing_mut().item_spacing.y = 6.0 * scale;
 
-                        ui.with_layout(egui::Layout::top_down_justified(egui::Align::TOP), |ui| {
-                            ui.spacing_mut().item_spacing.y = 6.0 * scale;
+                    ui.add_space(4.0 * scale);
 
-                            ui.add_space(4.0 * scale);
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 10.0 * scale;
 
-                            ui.horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = 10.0 * scale;
+                        let logo_size = 40.0 * scale;
+                        ui.add(Self::icon_2x(ctx).fit_to_exact_size(egui::Vec2::splat(logo_size)));
 
-                                let logo_size = 40.0 * scale;
-                                ui.add(Self::icon_2x(ctx).fit_to_exact_size(
-                                    egui::Vec2::splat(logo_size),
-                                ));
+                        ui.vertical(|ui| {
+                            ui.spacing_mut().item_spacing.y = 3.0 * scale;
 
-                                ui.vertical(|ui| {
-                                    ui.spacing_mut().item_spacing.y = 3.0 * scale;
+                            ui.add(egui::Label::new(
+                                egui::RichText::new("Hachimi Edge")
+                                    .size(15.0 * scale)
+                                    .strong()
+                                    .color(get_global_color("onSurface")),
+                            ));
 
-                                    ui.add(egui::Label::new(
-                                        egui::RichText::new("Hachimi Edge")
-                                            .size(15.0 * scale)
-                                            .strong()
-                                            .color(get_global_color("onSurface")),
-                                    ));
-
-                                    {
-                                        let version_bg = get_global_color("primaryContainer");
-                                        let version_fg = get_global_color("onPrimaryContainer");
-                                        egui::Frame::NONE
-                                            .fill(egui::Color32::from_rgba_unmultiplied(
-                                                version_bg.r(), version_bg.g(), version_bg.b(), 180,
-                                            ))
-                                            .corner_radius(egui::CornerRadius::same(99))
-                                            .inner_margin(egui::Margin::symmetric(
-                                                (6.0 * scale) as i8,
-                                                (2.0 * scale) as i8,
-                                            ))
-                                            .show(ui, |ui| {
-                                                ui.add(egui::Label::new(
-                                                    egui::RichText::new(env!("HACHIMI_DISPLAY_VERSION"))
-                                                        .color(version_fg)
-                                                        .size(10.0 * scale)
-                                                        .strong(),
-                                                ));
-                                            });
-                                    }
-
-                                      ui.horizontal(|ui| {
-                                          ui.spacing_mut().item_spacing.x = 4.0 * scale;
-                                          let icon_rt = |glyph: &str| {
-                                              egui::RichText::new(glyph).size(18.0 * scale)
-                                          };
-                                          if ui.add(MaterialButton::text(icon_rt("\u{e887}"))).clicked() {
-                                              show_window = Some(Box::new(AboutWindow::new()));
-                                          }
-                                          if ui.add(MaterialButton::text(icon_rt("\u{e5cd}"))).clicked() {
-                                              self.show_menu = false;
-                                              self.menu_anim_time = None;
-                                          }
-                                      });
-                                 });
-                            });
-
-                            ui.add_space(4.0 * scale);
-
-                            if ui
-                                .add(MaterialButton::filled(t!("menu.check_for_updates")))
-                                .clicked()
                             {
-                                Hachimi::instance()
-                                    .updater
-                                    .clone()
-                                    .check_for_updates(false, |_| {});
+                                let version_bg = get_global_color("primaryContainer");
+                                let version_fg = get_global_color("onPrimaryContainer");
+                                egui::Frame::NONE
+                                    .fill(egui::Color32::from_rgba_unmultiplied(
+                                        version_bg.r(),
+                                        version_bg.g(),
+                                        version_bg.b(),
+                                        180,
+                                    ))
+                                    .corner_radius(egui::CornerRadius::same(99))
+                                    .inner_margin(egui::Margin::symmetric(
+                                        (6.0 * scale) as i8,
+                                        (2.0 * scale) as i8,
+                                    ))
+                                    .show(ui, |ui| {
+                                        ui.add(egui::Label::new(
+                                            egui::RichText::new(env!("HACHIMI_DISPLAY_VERSION"))
+                                                .color(version_fg)
+                                                .size(10.0 * scale)
+                                                .strong(),
+                                        ));
+                                    });
                             }
 
-                            ui.add_space(4.0 * scale);
-
-                            egui::ScrollArea::vertical().id_salt("sidebar_menu_scroll").show(ui, |ui| {
-                                ui.set_width(ui.available_width());
-
-                                section_heading(ui, t!("menu.stats_heading").into_owned());
-                                section_group_frame().show(ui, |ui| {
-                                    ui.spacing_mut().item_spacing.y = 4.0 * scale;
-                                    ui.add(egui::Label::new(
-                                        egui::RichText::new(&self.fps_text)
-                                            .color(get_global_color("onSurfaceVariant"))
-                                            .size(12.0 * scale),
-                                    ));
-                                    ui.add(egui::Label::new(
-                                        egui::RichText::new(t!("menu.localize_dict_entries", count = localize_dict_count))
-                                            .color(get_global_color("onSurfaceVariant"))
-                                            .size(12.0 * scale),
-                                    ));
-                                    ui.add(egui::Label::new(
-                                        egui::RichText::new(t!("menu.hashed_dict_entries", count = hashed_dict_count))
-                                            .color(get_global_color("onSurfaceVariant"))
-                                            .size(12.0 * scale),
-                                    ));
-                                });
-
-                                section_heading(ui, t!("menu.config_heading").into_owned());
-                                if ConfigEditor::list_tile_button(ui, t!("menu.open_config_editor")) {
-                                    show_window = Some(Box::new(ConfigEditor::new()));
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 4.0 * scale;
+                                let icon_rt =
+                                    |glyph: &str| egui::RichText::new(glyph).size(18.0 * scale);
+                                if ui.add(MaterialButton::text(icon_rt("\u{e887}"))).clicked() {
+                                    show_window = Some(Box::new(AboutWindow::new()));
                                 }
-                                if ConfigEditor::list_tile_button(ui, t!("menu.reload_config")) {
-                                    hachimi.reload_config();
-                                    show_notification = Some(t!("notification.config_reloaded"));
+                                if ui.add(MaterialButton::text(icon_rt("\u{e5cd}"))).clicked() {
+                                    self.show_menu = false;
+                                    self.menu_anim_time = None;
                                 }
-                                if ConfigEditor::list_tile_button(ui, t!("menu.open_first_time_setup")) {
-                                    show_window = Some(Box::new(FirstTimeSetupWindow::new()));
-                                }
-                                if ConfigEditor::list_tile_button(ui, t!("menu.change_translation_repo")) {
-                                    show_window = Some(Box::new(RepoSwitcherWindow::new()));
+                            });
+                        });
+                    });
+
+                    ui.add_space(4.0 * scale);
+
+                    if ui
+                        .add(MaterialButton::filled(t!("menu.check_for_updates")))
+                        .clicked()
+                    {
+                        Hachimi::instance()
+                            .updater
+                            .clone()
+                            .check_for_updates(false, |_| {});
+                    }
+
+                    ui.add_space(4.0 * scale);
+
+                    egui::ScrollArea::vertical()
+                        .id_salt("sidebar_menu_scroll")
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+
+                            section_heading(ui, t!("menu.stats_heading").into_owned());
+                            section_group_frame().show(ui, |ui| {
+                                ui.spacing_mut().item_spacing.y = 4.0 * scale;
+                                ui.add(egui::Label::new(
+                                    egui::RichText::new(&self.fps_text)
+                                        .color(get_global_color("onSurfaceVariant"))
+                                        .size(12.0 * scale),
+                                ));
+                                ui.add(egui::Label::new(
+                                    egui::RichText::new(t!(
+                                        "menu.localize_dict_entries",
+                                        count = localize_dict_count
+                                    ))
+                                    .color(get_global_color("onSurfaceVariant"))
+                                    .size(12.0 * scale),
+                                ));
+                                ui.add(egui::Label::new(
+                                    egui::RichText::new(t!(
+                                        "menu.hashed_dict_entries",
+                                        count = hashed_dict_count
+                                    ))
+                                    .color(get_global_color("onSurfaceVariant"))
+                                    .size(12.0 * scale),
+                                ));
+                            });
+
+                            section_heading(ui, t!("menu.config_heading").into_owned());
+                            if ConfigEditor::list_tile_button(ui, t!("menu.open_config_editor")) {
+                                show_window = Some(Box::new(ConfigEditor::new()));
+                            }
+                            if ConfigEditor::list_tile_button(ui, t!("menu.reload_config")) {
+                                hachimi.reload_config();
+                                show_notification = Some(t!("notification.config_reloaded"));
+                            }
+                            if ConfigEditor::list_tile_button(ui, t!("menu.open_first_time_setup"))
+                            {
+                                show_window = Some(Box::new(FirstTimeSetupWindow::new()));
+                            }
+                            if ConfigEditor::list_tile_button(
+                                ui,
+                                t!("menu.change_translation_repo"),
+                            ) {
+                                show_window = Some(Box::new(RepoSwitcherWindow::new()));
+                            }
+
+                            section_heading(ui, t!("menu.graphics_heading").into_owned());
+                            let mut current_target_fps =
+                                hachimi.target_fps.load(atomic::Ordering::Relaxed);
+                            if current_target_fps <= 0 {
+                                current_target_fps = 30;
+                            }
+                            self.menu_fps_value = current_target_fps as f32;
+
+                            let slider_res = ConfigEditor::list_tile_slider(
+                                ui,
+                                t!("menu.fps_label"),
+                                &mut self.menu_fps_value,
+                                30.0..=240.0,
+                                1.0,
+                                0,
+                            );
+                            if slider_res.changed() {
+                                let clamped = (self.menu_fps_value as i32).clamp(30, 240);
+                                self.menu_fps_value = clamped as f32;
+
+                                hachimi.target_fps.store(clamped, atomic::Ordering::Relaxed);
+                                Thread::main_thread().schedule(Self::apply_target_fps);
+                            }
+                            if slider_res.lost_focus() {
+                                self.menu_fps_value = self.menu_fps_value.clamp(30.0, 240.0);
+                            }
+
+                            #[cfg(target_os = "windows")]
+                            {
+                                self.menu_vsync_value =
+                                    hachimi.vsync_count.load(atomic::Ordering::Relaxed);
+                                let prev_value = self.menu_vsync_value;
+                                let t_default = t!("default");
+                                let t_off = t!("off");
+                                let t_on = t!("on");
+                                let choices = &[
+                                    (-1, t_default.as_ref()),
+                                    (0, t_off.as_ref()),
+                                    (1, t_on.as_ref()),
+                                    (2, "1/2"),
+                                    (3, "1/3"),
+                                    (4, "1/4"),
+                                ];
+                                ConfigEditor::list_tile_combo(
+                                    ui,
+                                    t!("menu.vsync_label"),
+                                    "menu_vsync",
+                                    &mut self.menu_vsync_value,
+                                    choices,
+                                );
+                                if prev_value != self.menu_vsync_value {
+                                    let mut new_config = (**hachimi.config.load()).clone();
+                                    new_config.windows.vsync_count = self.menu_vsync_value;
+                                    if let Err(e) = hachimi.save_and_reload_config(new_config) {
+                                        error!("{}", e);
+                                    }
+                                    Thread::main_thread().schedule(|| {
+                                        QualitySettings::set_vSyncCount(1);
+                                    });
                                 }
 
-                                section_heading(ui, t!("menu.graphics_heading").into_owned());
-                                let mut current_target_fps = hachimi.target_fps.load(atomic::Ordering::Relaxed);
-                                if current_target_fps <= 0 {
-                                    current_target_fps = 30;
-                                }
-                                self.menu_fps_value = current_target_fps as f32;
-
-                                let slider_res = ConfigEditor::list_tile_slider(ui, t!("menu.fps_label"), &mut self.menu_fps_value, 30.0..=240.0, 1.0, 0);
-                                if slider_res.changed() {
-                                    let clamped = (self.menu_fps_value as i32).clamp(30, 240);
-                                    self.menu_fps_value = clamped as f32;
-
-                                    hachimi.target_fps.store(clamped, atomic::Ordering::Relaxed);
-                                    Thread::main_thread().schedule(Self::apply_target_fps);
-                                }
-                                if slider_res.lost_focus() {
-                                    self.menu_fps_value = self.menu_fps_value.clamp(30.0, 240.0);
-                                }
-
-                                #[cfg(target_os = "windows")]
+                                let mut topmost =
+                                    hachimi.config.load().windows.window_always_on_top;
+                                if ConfigEditor::list_tile_switch(
+                                    ui,
+                                    t!("menu.stay_on_top"),
+                                    &mut topmost,
+                                    true,
+                                )
+                                .changed()
                                 {
-                                    self.menu_vsync_value = hachimi.vsync_count.load(atomic::Ordering::Relaxed);
-                                    let prev_value = self.menu_vsync_value;
-                                    let t_default = t!("default");
-                                    let t_off = t!("off");
-                                    let t_on = t!("on");
-                                    let choices = &[
-                                        (-1, t_default.as_ref()),
-                                        (0, t_off.as_ref()),
-                                        (1, t_on.as_ref()),
-                                        (2, "1/2"),
-                                        (3, "1/3"),
-                                        (4, "1/4"),
-                                    ];
-                                    ConfigEditor::list_tile_combo(ui, t!("menu.vsync_label"), "menu_vsync", &mut self.menu_vsync_value, choices);
-                                    if prev_value != self.menu_vsync_value {
-                                        let mut new_config = (**hachimi.config.load()).clone();
-                                        new_config.windows.vsync_count = self.menu_vsync_value;
-                                        if let Err(e) = hachimi.save_and_reload_config(new_config) {
-                                            error!("{}", e);
-                                        }
-                                        Thread::main_thread().schedule(|| {
-                                            QualitySettings::set_vSyncCount(1);
-                                        });
+                                    let mut new_config = (**hachimi.config.load()).clone();
+                                    new_config.windows.window_always_on_top = topmost;
+                                    if let Err(e) = hachimi.save_and_reload_config(new_config) {
+                                        error!("{}", e);
                                     }
-
-                                    let mut topmost = hachimi.config.load().windows.window_always_on_top;
-                                    if ConfigEditor::list_tile_switch(ui, t!("menu.stay_on_top"), &mut topmost, true).changed() {
-                                        let mut new_config = (**hachimi.config.load()).clone();
-                                        new_config.windows.window_always_on_top = topmost;
-                                        if let Err(e) = hachimi.save_and_reload_config(new_config) {
-                                            error!("{}", e);
+                                    Thread::main_thread().schedule(|| {
+                                        let topmost = Hachimi::instance()
+                                            .window_always_on_top
+                                            .load(atomic::Ordering::Relaxed);
+                                        unsafe {
+                                            _ = crate::windows::utils::set_window_topmost(
+                                                crate::windows::wnd_hook::get_target_hwnd(),
+                                                topmost,
+                                            );
                                         }
-                                        Thread::main_thread().schedule(|| {
-                                            let topmost = Hachimi::instance().window_always_on_top.load(atomic::Ordering::Relaxed);
-                                            unsafe {
-                                                _ = crate::windows::utils::set_window_topmost(
-                                                    crate::windows::wnd_hook::get_target_hwnd(),
-                                                    topmost,
-                                                );
-                                            }
-                                        });
+                                    });
+                                }
+
+                                let mut discord_rpc = hachimi.config.load().windows.discord_rpc;
+                                if ConfigEditor::list_tile_switch(
+                                    ui,
+                                    t!("menu.discord_rpc"),
+                                    &mut discord_rpc,
+                                    true,
+                                )
+                                .changed()
+                                {
+                                    let mut new_config = (**hachimi.config.load()).clone();
+                                    new_config.windows.discord_rpc = discord_rpc;
+                                    if let Err(e) = hachimi.save_and_reload_config(new_config) {
+                                        error!("{}", e);
                                     }
-
-                                    let mut discord_rpc = hachimi.config.load().windows.discord_rpc;
-                                    if ConfigEditor::list_tile_switch(ui, t!("menu.discord_rpc"), &mut discord_rpc, true).changed() {
-                                        let mut new_config = (**hachimi.config.load()).clone();
-                                        new_config.windows.discord_rpc = discord_rpc;
-                                        if let Err(e) = hachimi.save_and_reload_config(new_config) {
-                                            error!("{}", e);
-                                        }
-                                        if discord_rpc {
-                                            std::thread::Builder::new()
-                                                .name("discord_rpc_toggle".into())
-                                                .spawn(|| {
-                                                    if let Err(e) = crate::windows::discord::start_rpc() {
-                                                        warn!("Failed to start Discord RPC: {}", e);
-                                                    }
-                                                })
-                                                .ok();
-                                        } else if let Err(e) = crate::windows::discord::stop_rpc() {
-                                            error!("{}", e);
-                                        }
+                                    if discord_rpc {
+                                        std::thread::Builder::new()
+                                            .name("discord_rpc_toggle".into())
+                                            .spawn(|| {
+                                                if let Err(e) = crate::windows::discord::start_rpc()
+                                                {
+                                                    warn!("Failed to start Discord RPC: {}", e);
+                                                }
+                                            })
+                                            .ok();
+                                    } else if let Err(e) = crate::windows::discord::stop_rpc() {
+                                        error!("{}", e);
                                     }
+                                }
 
-                                    let supports_smtc = crate::windows::capabilities::supports_smtc();
-                                    let mut enable_smtc = hachimi.config.load().windows.enable_smtc;
-                                    let label = if supports_smtc {
-                                        t!("config_editor.enable_smtc").into_owned()
+                                let supports_smtc = crate::windows::capabilities::supports_smtc();
+                                let mut enable_smtc = hachimi.config.load().windows.enable_smtc;
+                                let label = if supports_smtc {
+                                    t!("config_editor.enable_smtc").into_owned()
+                                } else {
+                                    format!(
+                                        "{} (Wine unavailable)",
+                                        t!("config_editor.enable_smtc")
+                                    )
+                                };
+                                if ConfigEditor::list_tile_switch(
+                                    ui,
+                                    label,
+                                    &mut enable_smtc,
+                                    supports_smtc,
+                                )
+                                .changed()
+                                {
+                                    let mut new_config = (**hachimi.config.load()).clone();
+                                    new_config.windows.enable_smtc = enable_smtc;
+                                    if let Err(e) = hachimi.save_and_reload_config(new_config) {
+                                        error!("{}", e);
+                                    }
+                                    if enable_smtc {
+                                        crate::windows::smtc::init(
+                                            crate::windows::wnd_hook::get_target_hwnd(),
+                                        );
                                     } else {
-                                        format!("{} (Wine unavailable)", t!("config_editor.enable_smtc"))
-                                    };
-                                    if ConfigEditor::list_tile_switch(ui, label, &mut enable_smtc, supports_smtc).changed() {
-                                        let mut new_config = (**hachimi.config.load()).clone();
-                                        new_config.windows.enable_smtc = enable_smtc;
-                                        if let Err(e) = hachimi.save_and_reload_config(new_config) {
-                                            error!("{}", e);
-                                        }
-                                        if enable_smtc {
-                                            crate::windows::smtc::init(crate::windows::wnd_hook::get_target_hwnd());
-                                        } else {
-                                            crate::windows::smtc::unregister();
-                                        }
+                                        crate::windows::smtc::unregister();
                                     }
                                 }
+                            }
 
-                                #[cfg(target_os = "android")]
+                            #[cfg(target_os = "android")]
+                            {
+                                let mut keep_screen_on =
+                                    hachimi.config.load().android.keep_screen_on;
+                                if ConfigEditor::list_tile_switch(
+                                    ui,
+                                    t!("menu.keep_screen_on"),
+                                    &mut keep_screen_on,
+                                    true,
+                                )
+                                .changed()
                                 {
-                                    let mut keep_screen_on = hachimi.config.load().android.keep_screen_on;
-                                    if ConfigEditor::list_tile_switch(ui, t!("menu.keep_screen_on"), &mut keep_screen_on, true).changed() {
-                                        let mut new_config = (**hachimi.config.load()).clone();
-                                        new_config.android.keep_screen_on = keep_screen_on;
-                                        if let Err(e) = hachimi.save_and_reload_config(new_config) {
-                                            error!("{}", e);
+                                    let mut new_config = (**hachimi.config.load()).clone();
+                                    new_config.android.keep_screen_on = keep_screen_on;
+                                    if let Err(e) = hachimi.save_and_reload_config(new_config) {
+                                        error!("{}", e);
+                                    }
+                                }
+                            }
+                            ui.add_space(8.0 * scale);
+
+                            section_heading(ui, t!("menu.translation_heading").into_owned());
+                            if ConfigEditor::list_tile_button(ui, t!("menu.reload_localized_data"))
+                            {
+                                hachimi.load_localized_data();
+                                show_notification =
+                                    Some(t!("notification.localized_data_reloaded"));
+                            }
+                            if ConfigEditor::list_tile_button(ui, t!("menu.tl_check_for_updates")) {
+                                hachimi.tl_updater.skip_update(None);
+                                hachimi.tl_updater.clone().check_for_updates(false, false);
+                            }
+                            if ConfigEditor::list_tile_button(
+                                ui,
+                                t!("menu.tl_check_for_updates_pedantic"),
+                            ) {
+                                hachimi.tl_updater.skip_update(None);
+                                hachimi.tl_updater.clone().check_for_updates(true, false);
+                            }
+                            if hachimi.config.load().translation_repo_index_mod.is_some() {
+                                if ConfigEditor::list_tile_button(
+                                    ui,
+                                    t!("menu.tl_check_for_addon_updates_pedantic"),
+                                ) {
+                                    hachimi.tl_updater.skip_update(None);
+                                    hachimi
+                                        .tl_updater
+                                        .clone()
+                                        .check_for_mod_updates_only(true, false);
+                                }
+                            }
+                            if hachimi.config.load().translator_mode {
+                                if ConfigEditor::list_tile_button(ui, t!("menu.dump_localize_dict"))
+                                {
+                                    Thread::main_thread().schedule(|| {
+                                        let mut gui = Gui::instance().unwrap().lock().unwrap();
+                                        match crate::core::utils::dump_localize_dict() {
+                                            Ok(_) => gui.show_notification(&t!(
+                                                "notification.saved_localize_dump"
+                                            )),
+                                            Err(e) => gui.show_notification(&e.to_string()),
                                         }
-                                    }
+                                    })
                                 }
-                                ui.add_space(8.0 * scale);
+                                #[cfg(target_os = "android")]
+                                if ConfigEditor::list_tile_button(ui, t!("menu.dump_meta_file")) {
+                                    Thread::main_thread().schedule(|| {
+                                        let mut gui = Gui::instance().unwrap().lock().unwrap();
+                                        match crate::core::utils::dump_meta_file() {
+                                            Ok(_) => gui.show_notification(&t!(
+                                                "notification.saved_meta_dump"
+                                            )),
+                                            Err(e) => gui.show_notification(&e.to_string()),
+                                        }
+                                    })
+                                }
+                            }
+                            ui.add_space(8.0 * scale);
 
-                                section_heading(ui, t!("menu.translation_heading").into_owned());
-                                if ConfigEditor::list_tile_button(ui, t!("menu.reload_localized_data")) {
-                                    hachimi.load_localized_data();
-                                    show_notification = Some(t!("notification.localized_data_reloaded"));
-                                }
-                                if ConfigEditor::list_tile_button(ui, t!("menu.tl_check_for_updates")) {
-                                    hachimi.tl_updater.skip_update(None);
-                                    hachimi.tl_updater.clone().check_for_updates(false, false);
-                                }
-                                if ConfigEditor::list_tile_button(ui, t!("menu.tl_check_for_updates_pedantic")) {
-                                    hachimi.tl_updater.skip_update(None);
-                                    hachimi.tl_updater.clone().check_for_updates(true, false);
-                                }
-                                if hachimi.config.load().translation_repo_index_mod.is_some() {
-                                    if ConfigEditor::list_tile_button(ui, t!("menu.tl_check_for_addon_updates_pedantic")) {
-                                        hachimi.tl_updater.skip_update(None);
-                                        hachimi.tl_updater.clone().check_for_mod_updates_only(true, false);
-                                    }
-                                }
-                                if hachimi.config.load().translator_mode {
-                                    if ConfigEditor::list_tile_button(ui, t!("menu.dump_localize_dict")) {
-                                        Thread::main_thread().schedule(|| {
-                                            let mut gui = Gui::instance().unwrap().lock().unwrap();
-                                            match crate::core::utils::dump_localize_dict() {
-                                                Ok(_) => gui.show_notification(&t!("notification.saved_localize_dump")),
-                                                Err(e) => gui.show_notification(&e.to_string())
-                                            }
-                                        })
-                                    }
-                                    #[cfg(target_os = "android")]
-                                    if ConfigEditor::list_tile_button(ui, t!("menu.dump_meta_file")) {
-                                        Thread::main_thread().schedule(|| {
-                                            let mut gui = Gui::instance().unwrap().lock().unwrap();
-                                            match crate::core::utils::dump_meta_file() {
-                                                Ok(_) => gui.show_notification(&t!("notification.saved_meta_dump")),
-                                                Err(e) => gui.show_notification(&e.to_string())
-                                            }
-                                        })
-                                    }
-                                }
-                                ui.add_space(8.0 * scale);
-
-                                let plugin_items = get_plugin_menu_items();
-                                if !plugin_items.is_empty() {
-                                    section_heading(ui, "Plugins".to_owned());
-                                    for item in plugin_items {
-                                        let icon = get_plugin_menu_icon(&item.label);
-                                        // Build label text: prepend icon image as a richtext
-                                        // inline prefix isn't supported cleanly, so we keep the
-                                        // icon as a leading image but size it to the button's
-                                        // text line height and float it inside a full-width row.
-                                        let clicked = if let Some(icon) = icon {
-                                            // Full-width row: fixed icon on the left, button
-                                            // fills the remaining width. Compute btn_avail
-                                            // from available_width() at this point (before any
-                                            // horizontal layout consumes space).
-                                            let icon_size = 16.0 * scale;
-                                            let gap = 6.0 * scale;
-                                            let btn_w = (ui.available_width() - icon_size - gap).max(0.0);
-                                            ui.vertical(|ui| {
-                                                let clicked = ui.horizontal(|ui| {
+                            let plugin_items = get_plugin_menu_items();
+                            if !plugin_items.is_empty() {
+                                section_heading(ui, "Plugins".to_owned());
+                                for item in plugin_items {
+                                    let icon = get_plugin_menu_icon(&item.label);
+                                    // Build label text: prepend icon image as a richtext
+                                    // inline prefix isn't supported cleanly, so we keep the
+                                    // icon as a leading image but size it to the button's
+                                    // text line height and float it inside a full-width row.
+                                    let clicked = if let Some(icon) = icon {
+                                        // Full-width row: fixed icon on the left, button
+                                        // fills the remaining width. Compute btn_avail
+                                        // from available_width() at this point (before any
+                                        // horizontal layout consumes space).
+                                        let icon_size = 16.0 * scale;
+                                        let gap = 6.0 * scale;
+                                        let btn_w =
+                                            (ui.available_width() - icon_size - gap).max(0.0);
+                                        ui.vertical(|ui| {
+                                            let clicked = ui
+                                                .horizontal(|ui| {
                                                     ui.spacing_mut().item_spacing.x = gap;
                                                     ui.allocate_ui_with_layout(
                                                         egui::Vec2::splat(icon_size),
-                                                        egui::Layout::centered_and_justified(egui::Direction::TopDown),
+                                                        egui::Layout::centered_and_justified(
+                                                            egui::Direction::TopDown,
+                                                        ),
                                                         |ui| {
                                                             ui.add(
-                                                                egui::Image::new((icon.uri, icon.bytes))
-                                                                    .fit_to_exact_size(egui::Vec2::splat(icon_size)),
+                                                                egui::Image::new((
+                                                                    icon.uri, icon.bytes,
+                                                                ))
+                                                                .fit_to_exact_size(
+                                                                    egui::Vec2::splat(icon_size),
+                                                                ),
                                                             );
                                                         },
                                                     );
                                                     ui.add(
                                                         MaterialButton::filled_tonal(&item.label)
-                                                            .min_size(egui::vec2(btn_w, LIST_TILE_H * scale)),
-                                                    ).clicked()
-                                                }).inner;
-                                                ui.add_space(2.0 * scale);
-                                                clicked
-                                            }).inner
-                                        } else {
-                                            ConfigEditor::list_tile_button(ui, &item.label)
-                                        };
-                                        if clicked {
-                                            if let Some(callback) = item.callback {
-                                                let _ = panic::catch_unwind(AssertUnwindSafe(|| {
-                                                    callback(item.userdata as *mut c_void);
-                                                }))
-                                                .inspect_err(|_| {
-                                                    error!("plugin menu item callback panicked: {}", item.label);
-                                                });
-                                            }
-                                        }
-                                    }
-                                    ui.add_space(8.0 * scale);
-                                }
-
-                                let plugin_sections = get_plugin_menu_sections();
-                                if !plugin_sections.is_empty() {
-                                    for section in plugin_sections {
-                                        if let Some(title) = section.title.clone() {
-                                            // Plugin section heading: matches section_heading()
-                                            // style (primary, 17sp, bold) with optional inline icon.
-                                            let icon = section.icon.clone();
-                                            ui.add_space(12.0 * scale);
-                                            ui.horizontal(|ui| {
-                                                ui.spacing_mut().item_spacing.x = 6.0 * scale;
-                                                if let Some(icon) = icon {
-                                                    ui.add(
-                                                        egui::Image::new((icon.uri, icon.bytes))
-                                                            .fit_to_exact_size(egui::Vec2::splat(17.0 * scale)),
-                                                    );
-                                                }
-                                                ui.add(egui::Label::new(
-                                                    egui::RichText::new(title)
-                                                        .color(get_global_color("primary"))
-                                                        .family(egui::FontFamily::Proportional)
-                                                        .size(17.0 * scale)
-                                                        .strong(),
-                                                ));
-                                            });
-                                            ui.add_space(6.0 * scale);
-                                        } else {
-                                            // Anonymous section (no title) — still needs a top
-                                            // gap to separate it from the previous section/items.
-                                            ui.add_space(12.0 * scale);
-                                        }
-                                        let _ = panic::catch_unwind(AssertUnwindSafe(|| {
-                                            (section.callback)(
-                                                ui as *mut _ as *mut c_void,
-                                                section.userdata as *mut c_void,
-                                            );
-                                        }))
-                                        .inspect_err(|_| {
-                                            error!("plugin menu section callback panicked");
-                                        });
-                                        // Consistent 8dp gap after each section's content,
-                                        // matching the built-in sections' trailing rhythm.
-                                        ui.add_space(8.0 * scale);
-                                    }
-                                }
-
-                                ui.add_space(12.0 * scale);
-                                {
-                                    let error = get_global_color("error");
-                                    let galley = ui.painter().layout_no_wrap(
-                                        t!("menu.danger_zone_heading").into_owned(),
-                                        egui::FontId::proportional(17.0 * scale),
-                                        error,
-                                    );
-                                    let (resp, painter) = ui.allocate_painter(
-                                        egui::vec2(ui.available_width(), galley.size().y + 8.0 * scale),
-                                        egui::Sense::hover(),
-                                    );
-                                    painter.galley(
-                                        egui::pos2(resp.rect.min.x + LIST_TILE_PAD_H, resp.rect.min.y + (resp.rect.height() - galley.size().y) / 2.0),
-                                        galley,
-                                        error,
-                                    );
-                                }
-                                ui.add_space(4.0 * scale);
-                                let dz_corner_radius = ui.visuals().window_corner_radius;
-                                egui::Frame::NONE
-                                    .fill(get_global_color("errorContainer"))
-                                    .corner_radius(dz_corner_radius)
-                                    .inner_margin(egui::Margin::symmetric(
-                                        (10.0 * scale) as i8,
-                                        (6.0 * scale) as i8,
-                                    ))
-                                    .show(ui, |ui| {
-                                        ui.set_width(ui.available_width());
-                                        // Reset to non-justified layout — the parent
-                                        // top_down_justified layout would otherwise
-                                        // stretch inter-character spacing to fill width.
-                                        ui.style_mut().override_text_style = None;
-                                        ui.with_layout(
-                                            egui::Layout::top_down(egui::Align::Min),
-                                            |ui| {
-                                                ui.add(egui::Label::new(
-                                                    egui::RichText::new(t!("menu.danger_zone_warning"))
-                                                        .color(get_global_color("onErrorContainer"))
-                                                        .family(egui::FontFamily::Proportional)
-                                                        .size(11.5 * scale),
-                                                ).wrap());
-                                            },
-                                        );
-                                    });
-                                ui.add_space(6.0 * scale);
-
-                                if ConfigEditor::list_tile_button_danger(ui, t!("menu.soft_restart")) {
-                                    show_window = Some(Box::new(SimpleYesNoDialog::new(
-                                        &t!("confirm_dialog_title"),
-                                        &t!("soft_restart_confirm_content"),
-                                        |ok| {
-                                            if !ok {
-                                                return;
-                                            }
-                                            Thread::main_thread().schedule(|| {
-                                                GameSystem::SoftwareReset(GameSystem::instance());
-                                            });
-                                        },
-                                    )));
-                                }
-                                #[cfg(not(target_os = "windows"))]
-                                if ConfigEditor::list_tile_button_danger(ui, t!("menu.open_in_game_browser")) {
-                                    show_window = Some(Box::new(SimpleYesNoDialog::new(
-                                        &t!("confirm_dialog_title"),
-                                        &t!("in_game_browser_confirm_content"),
-                                        |ok| {
-                                            if !ok {
-                                                return;
-                                            }
-                                            Thread::main_thread().schedule(|| {
-                                                WebViewManager::quick_open(
-                                                    &t!("browser_dialog_title"),
-                                                    &Hachimi::instance()
-                                                        .config
-                                                        .load()
-                                                        .open_browser_url,
+                                                            .min_size(egui::vec2(
+                                                                btn_w,
+                                                                LIST_TILE_H * scale,
+                                                            )),
+                                                    )
+                                                    .clicked()
+                                                })
+                                                .inner;
+                                            ui.add_space(2.0 * scale);
+                                            clicked
+                                        })
+                                        .inner
+                                    } else {
+                                        ConfigEditor::list_tile_button(ui, &item.label)
+                                    };
+                                    if clicked {
+                                        if let Some(callback) = item.callback {
+                                            let _ = panic::catch_unwind(AssertUnwindSafe(|| {
+                                                callback(item.userdata as *mut c_void);
+                                            }))
+                                            .inspect_err(|_| {
+                                                error!(
+                                                    "plugin menu item callback panicked: {}",
+                                                    item.label
                                                 );
                                             });
-                                        },
-                                    )));
+                                        }
+                                    }
                                 }
-                                if ConfigEditor::list_tile_button(ui, t!("menu.toggle_game_ui")) {
-                                    Thread::main_thread().schedule(Self::toggle_game_ui);
-                                }
+                                ui.add_space(8.0 * scale);
+                            }
 
-                                let (_, safe_bottom) = get_safe_insets(ui.ctx());
-                                ui.add_space((16.0 * scale) + safe_bottom);
-                            });
+                            let plugin_sections = get_plugin_menu_sections();
+                            if !plugin_sections.is_empty() {
+                                for section in plugin_sections {
+                                    if let Some(title) = section.title.clone() {
+                                        // Plugin section heading: matches section_heading()
+                                        // style (primary, 17sp, bold) with optional inline icon.
+                                        let icon = section.icon.clone();
+                                        ui.add_space(12.0 * scale);
+                                        ui.horizontal(|ui| {
+                                            ui.spacing_mut().item_spacing.x = 6.0 * scale;
+                                            if let Some(icon) = icon {
+                                                ui.add(
+                                                    egui::Image::new((icon.uri, icon.bytes))
+                                                        .fit_to_exact_size(egui::Vec2::splat(
+                                                            17.0 * scale,
+                                                        )),
+                                                );
+                                            }
+                                            ui.add(egui::Label::new(
+                                                egui::RichText::new(title)
+                                                    .color(get_global_color("primary"))
+                                                    .family(egui::FontFamily::Proportional)
+                                                    .size(17.0 * scale)
+                                                    .strong(),
+                                            ));
+                                        });
+                                        ui.add_space(6.0 * scale);
+                                    } else {
+                                        // Anonymous section (no title) — still needs a top
+                                        // gap to separate it from the previous section/items.
+                                        ui.add_space(12.0 * scale);
+                                    }
+                                    let _ = panic::catch_unwind(AssertUnwindSafe(|| {
+                                        (section.callback)(
+                                            ui as *mut _ as *mut c_void,
+                                            section.userdata as *mut c_void,
+                                        );
+                                    }))
+                                    .inspect_err(|_| {
+                                        error!("plugin menu section callback panicked");
+                                    });
+                                    // Consistent 8dp gap after each section's content,
+                                    // matching the built-in sections' trailing rhythm.
+                                    ui.add_space(8.0 * scale);
+                                }
+                            }
+
+                            ui.add_space(12.0 * scale);
+                            {
+                                let error = get_global_color("error");
+                                let galley = ui.painter().layout_no_wrap(
+                                    t!("menu.danger_zone_heading").into_owned(),
+                                    egui::FontId::proportional(17.0 * scale),
+                                    error,
+                                );
+                                let (resp, painter) = ui.allocate_painter(
+                                    egui::vec2(ui.available_width(), galley.size().y + 8.0 * scale),
+                                    egui::Sense::hover(),
+                                );
+                                painter.galley(
+                                    egui::pos2(
+                                        resp.rect.min.x + LIST_TILE_PAD_H,
+                                        resp.rect.min.y
+                                            + (resp.rect.height() - galley.size().y) / 2.0,
+                                    ),
+                                    galley,
+                                    error,
+                                );
+                            }
+                            ui.add_space(4.0 * scale);
+                            let dz_corner_radius = ui.visuals().window_corner_radius;
+                            egui::Frame::NONE
+                                .fill(get_global_color("errorContainer"))
+                                .corner_radius(dz_corner_radius)
+                                .inner_margin(egui::Margin::symmetric(
+                                    (10.0 * scale) as i8,
+                                    (6.0 * scale) as i8,
+                                ))
+                                .show(ui, |ui| {
+                                    ui.set_width(ui.available_width());
+                                    // Reset to non-justified layout — the parent
+                                    // top_down_justified layout would otherwise
+                                    // stretch inter-character spacing to fill width.
+                                    ui.style_mut().override_text_style = None;
+                                    ui.with_layout(
+                                        egui::Layout::top_down(egui::Align::Min),
+                                        |ui| {
+                                            ui.add(
+                                                egui::Label::new(
+                                                    egui::RichText::new(t!(
+                                                        "menu.danger_zone_warning"
+                                                    ))
+                                                    .color(get_global_color("onErrorContainer"))
+                                                    .family(egui::FontFamily::Proportional)
+                                                    .size(11.5 * scale),
+                                                )
+                                                .wrap(),
+                                            );
+                                        },
+                                    );
+                                });
+                            ui.add_space(6.0 * scale);
+
+                            if ConfigEditor::list_tile_button_danger(ui, t!("menu.soft_restart")) {
+                                show_window = Some(Box::new(SimpleYesNoDialog::new(
+                                    &t!("confirm_dialog_title"),
+                                    &t!("soft_restart_confirm_content"),
+                                    |ok| {
+                                        if !ok {
+                                            return;
+                                        }
+                                        Thread::main_thread().schedule(|| {
+                                            GameSystem::SoftwareReset(GameSystem::instance());
+                                        });
+                                    },
+                                )));
+                            }
+                            #[cfg(not(target_os = "windows"))]
+                            if ConfigEditor::list_tile_button_danger(
+                                ui,
+                                t!("menu.open_in_game_browser"),
+                            ) {
+                                show_window = Some(Box::new(SimpleYesNoDialog::new(
+                                    &t!("confirm_dialog_title"),
+                                    &t!("in_game_browser_confirm_content"),
+                                    |ok| {
+                                        if !ok {
+                                            return;
+                                        }
+                                        Thread::main_thread().schedule(|| {
+                                            WebViewManager::quick_open(
+                                                &t!("browser_dialog_title"),
+                                                &Hachimi::instance().config.load().open_browser_url,
+                                            );
+                                        });
+                                    },
+                                )));
+                            }
+                            if ConfigEditor::list_tile_button(ui, t!("menu.toggle_game_ui")) {
+                                Thread::main_thread().schedule(Self::toggle_game_ui);
+                            }
+
+                            let (_, safe_bottom) = get_safe_insets(ui.ctx());
+                            ui.add_space((16.0 * scale) + safe_bottom);
                         });
-                    });
+                });
+            });
 
             if let Some(inner) = &panel_res {
                 let current_width = inner.response.rect.width();
@@ -2760,8 +3116,6 @@ impl Gui {
             disabled_uis.clear();
         }
     }
-
-
 
     pub fn run_combo<T: PartialEq + Copy>(
         ui: &mut egui::Ui,
@@ -2846,7 +3200,11 @@ impl Gui {
             };
 
             let border_stroke = egui::Stroke::new(
-                if is_hovered || is_open { 2.0_f32 } else { 1.0_f32 },
+                if is_hovered || is_open {
+                    2.0_f32
+                } else {
+                    1.0_f32
+                },
                 border_color,
             );
 
@@ -2854,7 +3212,12 @@ impl Gui {
             // MD3: dropdown button uses 4dp corner radius — does NOT follow global corner radius
             let combo_cr = 4u8;
             ui.painter().rect_filled(rect, combo_cr, bg_color);
-            ui.painter().rect_stroke(rect, combo_cr, border_stroke, egui::epaint::StrokeKind::Outside);
+            ui.painter().rect_stroke(
+                rect,
+                combo_cr,
+                border_stroke,
+                egui::epaint::StrokeKind::Outside,
+            );
 
             let icon_size = 12.0 * scale;
             let icon_rect = egui::Rect::from_center_size(
@@ -2927,7 +3290,8 @@ impl Gui {
 
                             ui.add_sized(
                                 [field_w, 28.0 * scale],
-                                MaterialTextField::outlined(search_term).hint_text(t!("search_filter")),
+                                MaterialTextField::outlined(search_term)
+                                    .hint_text(t!("search_filter")),
                             );
 
                             if ui.add(MaterialButton::text("\u{e5cd}").small()).clicked() {
@@ -2989,7 +3353,12 @@ impl Gui {
                             let bg_color = if is_selected {
                                 secondary_container
                             } else if option_response.hovered() {
-                                egui::Color32::from_rgba_unmultiplied(on_surface.r(), on_surface.g(), on_surface.b(), 20)
+                                egui::Color32::from_rgba_unmultiplied(
+                                    on_surface.r(),
+                                    on_surface.g(),
+                                    on_surface.b(),
+                                    20,
+                                )
                             } else {
                                 egui::Color32::TRANSPARENT
                             };
@@ -3053,11 +3422,17 @@ impl Gui {
         };
 
         let ratio = progress.current as f32 / progress.total as f32;
-        let show_sizes = matches!(progress.phase, UpdatePhase::Downloading | UpdatePhase::Extracting);
+        let show_sizes = matches!(
+            progress.phase,
+            UpdatePhase::Downloading | UpdatePhase::Extracting
+        );
         let (safe_top, _) = get_safe_insets(ctx);
 
         egui::Area::new("update_progress".into())
-            .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 8.0 * scale + safe_top))
+            .anchor(
+                egui::Align2::CENTER_TOP,
+                egui::vec2(0.0, 8.0 * scale + safe_top),
+            )
             .constrain(false)
             .interactable(false)
             .show(ctx, |ui| {
@@ -3066,7 +3441,9 @@ impl Gui {
                 let cfg = Hachimi::instance().config.load();
                 let rounding = cfg.ui_window_rounding;
                 let corner_radius = match cfg.ui_rounding_mode {
-                    hachimi::UiRoundingMode::All | hachimi::UiRoundingMode::Cards => rounding * scale,
+                    hachimi::UiRoundingMode::All | hachimi::UiRoundingMode::Cards => {
+                        rounding * scale
+                    }
                     hachimi::UiRoundingMode::Windows => 12.0 * scale,
                 };
                 let pad_h = 12.0 * scale;
@@ -3091,9 +3468,12 @@ impl Gui {
                 let progress_fill = {
                     match cfg.ui_translucency_mode {
                         hachimi::UiTranslucencyMode::None => progress_base,
-                        hachimi::UiTranslucencyMode::Overlay | hachimi::UiTranslucencyMode::Full => {
+                        hachimi::UiTranslucencyMode::Overlay
+                        | hachimi::UiTranslucencyMode::Full => {
                             egui::Color32::from_rgba_unmultiplied(
-                                progress_base.r(), progress_base.g(), progress_base.b(),
+                                progress_base.r(),
+                                progress_base.g(),
+                                progress_base.b(),
                                 cfg.ui_surface_alpha,
                             )
                         }
@@ -3137,13 +3517,22 @@ impl Gui {
                             let size_text = if progress.total > 0 {
                                 format!(
                                     "{}/{}",
-                                    Size::from_bytes(progress.current).format().with_base(Base::Base10).with_style(Style::Abbreviated),
-                                    Size::from_bytes(progress.total).format().with_base(Base::Base10).with_style(Style::Abbreviated)
+                                    Size::from_bytes(progress.current)
+                                        .format()
+                                        .with_base(Base::Base10)
+                                        .with_style(Style::Abbreviated),
+                                    Size::from_bytes(progress.total)
+                                        .format()
+                                        .with_base(Base::Base10)
+                                        .with_style(Style::Abbreviated)
                                 )
                             } else {
                                 format!(
                                     "{}",
-                                    Size::from_bytes(progress.current).format().with_base(Base::Base10).with_style(Style::Abbreviated)
+                                    Size::from_bytes(progress.current)
+                                        .format()
+                                        .with_base(Base::Base10)
+                                        .with_style(Style::Abbreviated)
                                 )
                             };
                             ui.label(
@@ -3237,7 +3626,8 @@ impl Gui {
         if let Some(wid) = self.pending_top_window_id.take() {
             let salt = get_scale_salt(&self.context);
             let layer = egui::LayerId::new(egui::Order::Middle, wid.with(salt.to_bits()));
-            self.context.memory_mut(|m| m.areas_mut().move_to_top(layer));
+            self.context
+                .memory_mut(|m| m.areas_mut().move_to_top(layer));
             self.top_layer = Some(layer);
         }
     }
@@ -3274,8 +3664,7 @@ impl Gui {
     }
 
     pub fn is_consuming_input(&self) -> bool {
-        self.menu_visible
-            || !self.windows.is_empty()
+        self.menu_visible || !self.windows.is_empty()
     }
 
     pub fn is_consuming_input_atomic() -> bool {
@@ -3349,8 +3738,7 @@ pub type RawKeybind = i32;
 pub type RawKeybind = i32;
 
 static KEYBIND_CAPTURE_ACTIVE: AtomicBool = AtomicBool::new(false);
-static KEYBIND_CAPTURED: Lazy<Mutex<Option<(RawKeybind, String)>>> =
-    Lazy::new(|| Mutex::new(None));
+static KEYBIND_CAPTURED: Lazy<Mutex<Option<(RawKeybind, String)>>> = Lazy::new(|| Mutex::new(None));
 
 pub fn start_keybind_capture() {
     *KEYBIND_CAPTURED.lock().unwrap() = None;
@@ -3383,14 +3771,12 @@ const CONFIG_NAV_ITEMS: &[NavRailItem] = &[
     NavRailItem::new("\u{e869}", "Advanced"),
 ];
 
-
-
 impl AppWindow for ConfigEditor {
     fn run(&mut self, ctx: &egui::Context) -> bool {
-        let scale   = get_scale(ctx);
+        let scale = get_scale(ctx);
         let portrait = is_portrait(ctx);
 
-        let mut open  = true;
+        let mut open = true;
         let mut open2 = true;
         let global_handle = Hachimi::instance().config.load();
 
@@ -3415,7 +3801,7 @@ impl AppWindow for ConfigEditor {
         }
         let mut config = std::mem::take(&mut self.config);
         let mut reset_clicked = false;
-        let mut save_clicked  = false;
+        let mut save_clicked = false;
 
         new_window(ctx, self.id, t!("config_editor.title"))
             .open(&mut open)
@@ -3426,23 +3812,37 @@ impl AppWindow for ConfigEditor {
 
                 if portrait {
                     Self::run_portrait_layout(
-                        self, ui, &mut config,
-                        content_w, scale,
-                        &mut reset_clicked, &mut save_clicked, &mut open2,
+                        self,
+                        ui,
+                        &mut config,
+                        content_w,
+                        scale,
+                        &mut reset_clicked,
+                        &mut save_clicked,
+                        &mut open2,
                     );
                 } else {
                     Self::run_landscape_layout(
-                        self, ui, &mut config,
-                        content_w, scale,
-                        &mut reset_clicked, &mut save_clicked, &mut open2,
+                        self,
+                        ui,
+                        &mut config,
+                        content_w,
+                        scale,
+                        &mut reset_clicked,
+                        &mut save_clicked,
+                        &mut open2,
                     );
                 }
             });
 
         self.config = config;
 
-        if save_clicked  { save_and_reload_config(self.config.clone()); }
-        if reset_clicked { self.restore_defaults(); }
+        if save_clicked {
+            save_and_reload_config(self.config.clone());
+        }
+        if reset_clicked {
+            self.restore_defaults();
+        }
 
         open &= open2;
         if !open {
@@ -3484,7 +3884,10 @@ impl ConfigEditor {
                         |ui| {
                             ui.set_min_width(field_w);
                             ui.set_max_width(field_w);
-                            ui.add(MaterialTextField::filled(search_term).hint_text(t!("search_filter")));
+                            ui.add(
+                                MaterialTextField::filled(search_term)
+                                    .hint_text(t!("search_filter")),
+                            );
                         },
                     );
                     if has_clear {
@@ -3506,19 +3909,23 @@ impl ConfigEditor {
         content_w: f32,
         scale: f32,
         reset_clicked: &mut bool,
-        save_clicked:  &mut bool,
+        save_clicked: &mut bool,
         open2: &mut bool,
     ) {
         // Publish control width for portrait layout
         let avail_w = ui.available_width();
         ui.data_mut(|d| {
-            d.insert_temp(egui::Id::new("grid_control_w"), avail_w - LIST_TILE_PAD_H * 2.0 * scale);
+            d.insert_temp(
+                egui::Id::new("grid_control_w"),
+                avail_w - LIST_TILE_PAD_H * 2.0 * scale,
+            );
         });
 
         let tab_h = 48.0 * scale;
         let action_bar_h = 48.0 * scale;
         let search_h = 44.0 * scale;
-        let scroll_h = (ui.available_height() - action_bar_h - tab_h - search_h - 7.0 * scale).max(40.0);
+        let scroll_h =
+            (ui.available_height() - action_bar_h - tab_h - search_h - 7.0 * scale).max(40.0);
 
         Self::run_search_bar(ui, &mut self.search_term, scale);
 
@@ -3536,7 +3943,9 @@ impl ConfigEditor {
                         self.run_options(config, ui, self.current_tab);
                     });
                 let ime_pad = ime_scroll_padding(ui.ctx());
-                if ime_pad > 0.0 { ui.add_space(ime_pad); }
+                if ime_pad > 0.0 {
+                    ui.add_space(ime_pad);
+                }
             });
 
         ui.separator();
@@ -3562,9 +3971,11 @@ impl ConfigEditor {
         ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
             let error_col = get_global_color("error");
             if ui
-                .add(MaterialButton::text(t!("config_editor.restore_defaults"))
-                    .truncate()
-                    .text_color(error_col))
+                .add(
+                    MaterialButton::text(t!("config_editor.restore_defaults"))
+                        .truncate()
+                        .text_color(error_col),
+                )
                 .clicked()
             {
                 *reset_clicked = true;
@@ -3590,21 +4001,18 @@ impl ConfigEditor {
         content_w: f32,
         scale: f32,
         reset_clicked: &mut bool,
-        save_clicked:  &mut bool,
+        save_clicked: &mut bool,
         open2: &mut bool,
     ) {
         let action_bar_h = 48.0 * scale;
-        let content_h    = ui.available_height();
-        let search_h     = 44.0 * scale;
-        let body_h       = (content_h - action_bar_h - 16.0 * scale).max(40.0);
+        let content_h = ui.available_height();
+        let search_h = 44.0 * scale;
+        let body_h = (content_h - action_bar_h - 16.0 * scale).max(40.0);
 
         let rail_w = 68.0 * scale;
         let body_w = content_w - rail_w;
 
-        let body_rect = egui::Rect::from_min_size(
-            ui.cursor().min,
-            egui::vec2(content_w, body_h),
-        );
+        let body_rect = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(content_w, body_h));
         ui.scope_builder(egui::UiBuilder::new().max_rect(body_rect), |ui| {
             ui.set_height(body_h);
             ui.horizontal(|ui| {
@@ -3633,16 +4041,18 @@ impl ConfigEditor {
                             ui.set_width(body_w);
                             egui::Frame::NONE
                                 .inner_margin(egui::Margin {
-                                    left:   (LIST_TILE_PAD_H * scale) as i8,
-                                    right:  (LIST_TILE_PAD_H * scale) as i8,
-                                    top:    (8.0 * scale) as i8,
+                                    left: (LIST_TILE_PAD_H * scale) as i8,
+                                    right: (LIST_TILE_PAD_H * scale) as i8,
+                                    top: (8.0 * scale) as i8,
                                     bottom: (8.0 * scale) as i8,
                                 })
                                 .show(ui, |ui| {
                                     self.run_options(config, ui, self.current_tab);
                                 });
                             let ime_pad = ime_scroll_padding(ui.ctx());
-                            if ime_pad > 0.0 { ui.add_space(ime_pad); }
+                            if ime_pad > 0.0 {
+                                ui.add_space(ime_pad);
+                            }
                         });
                 });
             });
@@ -3657,9 +4067,11 @@ impl ConfigEditor {
         ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
             let error_col = get_global_color("error");
             if ui
-                .add(MaterialButton::text(t!("config_editor.restore_defaults"))
-                    .truncate()
-                    .text_color(error_col))
+                .add(
+                    MaterialButton::text(t!("config_editor.restore_defaults"))
+                        .truncate()
+                        .text_color(error_col),
+                )
                 .clicked()
             {
                 *reset_clicked = true;
@@ -3731,7 +4143,7 @@ pub fn save_and_reload_config(config: hachimi::Config) {
                 apply_pending_title();
             }
             t!("notification.config_saved").into_owned()
-        },
+        }
         Err(e) => t!("notification.error_occurred", reason = e.to_string()).into_owned(),
     };
 
@@ -3744,7 +4156,11 @@ pub fn save_and_reload_config(config: hachimi::Config) {
     });
 }
 
-pub fn custom_color_button_with_close(ui: &mut egui::Ui, color: &mut egui::Color32, popup_id_str: &str) -> egui::Response {
+pub fn custom_color_button_with_close(
+    ui: &mut egui::Ui,
+    color: &mut egui::Color32,
+    popup_id_str: &str,
+) -> egui::Response {
     let size = ui.spacing().interact_size;
     let (rect, mut response) = ui.allocate_exact_size(size, egui::Sense::click());
 
@@ -3773,13 +4189,20 @@ pub fn custom_color_button_with_close(ui: &mut egui::Ui, color: &mut egui::Color
         .show(|ui| {
             ui.set_max_width(picker_width + ui.spacing().item_spacing.x * 2.0);
             ui.spacing_mut().slider_width = picker_width;
-            if egui::color_picker::color_picker_color32(ui, color, egui::color_picker::Alpha::BlendOrAdditive) {
+            if egui::color_picker::color_picker_color32(
+                ui,
+                color,
+                egui::color_picker::Alpha::BlendOrAdditive,
+            ) {
                 changed = true;
             }
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add(crate::core::gui::MaterialButton::filled(t!("save"))).clicked() {
+                    if ui
+                        .add(crate::core::gui::MaterialButton::filled(t!("save")))
+                        .clicked()
+                    {
                         #[allow(deprecated)]
                         ui.memory_mut(|m| m.close_popup(popup_id));
                     }
@@ -3808,11 +4231,7 @@ pub fn compute_pixels_per_point(
         width.min(height)
     };
 
-    let landscape_adjust = if is_landscape {
-        2.2 / 3.0
-    } else {
-        1.0
-    };
+    let landscape_adjust = if is_landscape { 2.2 / 3.0 } else { 1.0 };
 
     let orientation_scale = if is_landscape && enable_gui_landscape_ratio {
         gui_landscape_ratio
@@ -4013,16 +4432,16 @@ pub enum NotificationRequest {
 
 pub fn request_notification(req: NotificationRequest) {
     std::thread::spawn(move || {
-        let Some(gui_mutex) = Gui::instance() else { return };
+        let Some(gui_mutex) = Gui::instance() else {
+            return;
+        };
         if let Ok(mut gui) = gui_mutex.lock() {
             match req {
                 NotificationRequest::TLRepoChanged => {
                     gui.show_notification(&rust_i18n::t!("notification.tl_repo_changed"));
                 }
                 NotificationRequest::TLFolderMissing => {
-                    gui.show_notification(&rust_i18n::t!(
-                        "notification.tl_repo_folder_missing"
-                    ));
+                    gui.show_notification(&rust_i18n::t!("notification.tl_repo_folder_missing"));
                 }
                 NotificationRequest::Custom(msg) => {
                     gui.show_notification(&msg);
@@ -4036,7 +4455,10 @@ pub fn request_notification(req: NotificationRequest) {
 pub fn get_safe_insets(ctx: &egui::Context) -> (f32, f32) {
     let ppp = ctx.pixels_per_point();
     let hachimi = crate::core::Hachimi::instance();
-    if hachimi.hooking_finished.load(std::sync::atomic::Ordering::Relaxed) {
+    if hachimi
+        .hooking_finished
+        .load(std::sync::atomic::Ordering::Relaxed)
+    {
         if let Some(rect) = crate::il2cpp::hook::UnityEngine_CoreModule::Screen::get_safeArea() {
             let screen_h_px = ctx.content_rect().height() * ppp;
             let safe_bottom = (rect.y / ppp).max(0.0);
@@ -4066,7 +4488,9 @@ pub fn get_safe_insets(ctx: &egui::Context) -> (f32, f32) {
         // Pack two f32s into a u64 for atomic storage.
         let packed = ((top_px.to_bits() as u64) << 32) | (bottom_px.to_bits() as u64);
         CACHED_INSETS.store(packed, std::sync::atomic::Ordering::Release);
-        if let Ok(mut t) = mutex.lock() { *t = now; }
+        if let Ok(mut t) = mutex.lock() {
+            *t = now;
+        }
         if top_px > 0.0 || bottom_px > 0.0 {
             return (top_px / ppp, bottom_px / ppp);
         }
