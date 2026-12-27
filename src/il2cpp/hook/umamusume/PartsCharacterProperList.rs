@@ -8,7 +8,7 @@ use crate::{
             UnityEngine_CoreModule::{Component, RectTransform, Transform},
             UnityEngine_UI::Text,
         },
-        symbols::{get_field_from_name, get_field_object_value, get_method_addr},
+        symbols::{get_field_from_name, get_field_object_value, get_method_overload_by_type_names},
         types::*,
         utils::get_text_component,
     },
@@ -171,7 +171,11 @@ pub fn init(umamusume: *const Il2CppImage) {
         PROPER_OIKOMI_ICON_FIELD = get_field_from_name(PartsCharacterProperList, c"<ProperOikomiIcon>k__BackingField");
     }
 
-    let Setup_addr = get_method_addr(PartsCharacterProperList, c"Setup", 2);
+    let Setup_addr = get_method_overload_by_type_names(
+        PartsCharacterProperList,
+        "Setup",
+        &["ProperParameter", "DisplayType"],
+    );
     if Setup_addr != 0 {
         new_hook!(Setup_addr, Setup);
     }

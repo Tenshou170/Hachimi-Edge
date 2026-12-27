@@ -9,7 +9,7 @@ use crate::{
             UnityEngine_CoreModule::{Component, RectTransform},
             UnityEngine_UI::Text,
         },
-        symbols::get_method_addr,
+        symbols::{get_method_addr, get_method_overload_by_type_names},
         types::*,
         utils::get_text_component,
     },
@@ -111,7 +111,11 @@ pub fn init(umamusume: *const Il2CppImage) {
         CLASS = PartsSingleModeStartProperFrame;
     }
 
-    let BaseSetup_addr = get_method_addr(PartsProperFrame, c"Setup", 1);
+    let BaseSetup_addr = get_method_overload_by_type_names(
+        PartsProperFrame,
+        "Setup",
+        &["WorkCardData.CardData"],
+    );
     new_hook!(BaseSetup_addr, BaseSetup);
 
     let Setup3_addr = get_method_addr(PartsSingleModeStartProperFrame, c"Setup", 3);

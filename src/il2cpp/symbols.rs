@@ -152,6 +152,50 @@ pub fn get_method_overload_addr(class: *mut Il2CppClass, name: &str, params: &[I
     }
 }
 
+/// Resolves a method overload by parameter type name suffixes (after normalizing `+` to `.`),
+/// for cases where multiple overloads share the same arity and `Il2CppTypeEnum`.
+pub fn get_method_overload_by_type_names(class: *mut Il2CppClass, name: &str, expected_types: &[&str]) -> usize {
+    let mut iter: *mut c_void = null_mut();
+    loop {
+        let method = il2cpp_class_get_methods(class, &mut iter);
+        if method.is_null() {
+            break;
+        }
+
+        let method_name = unsafe { CStr::from_ptr((*method).name) };
+        if method_name.to_str().ok() != Some(name) {
+            continue;
+        }
+
+        let param_count = il2cpp_method_get_param_count(method) as usize;
+        if param_count != expected_types.len() {
+            continue;
+        }
+
+        let mut matched = true;
+        for (i, expected) in expected_types.iter().enumerate() {
+            let pt_ptr = il2cpp_type_get_name(il2cpp_method_get_param(method, i as u32));
+            if pt_ptr.is_null() {
+                matched = false;
+                break;
+            }
+            let pt = unsafe { CStr::from_ptr(pt_ptr).to_string_lossy().replace('+', ".") };
+            il2cpp_free(pt_ptr as *mut c_void);
+            if !pt.ends_with(expected) {
+                matched = false;
+                break;
+            }
+        }
+
+        if matched {
+            return unsafe { (*method).methodPointer };
+        }
+    }
+
+    warn!("get_method_overload_by_type_names: {} = NULL", name);
+    0
+}
+
 /// Maximum number of IL2CPP class pointers tracked in the method cache.
 /// Each entry holds a small inner map of (method_name, arg_count) → address.
 /// Capped to prevent unbounded growth across scene transitions.

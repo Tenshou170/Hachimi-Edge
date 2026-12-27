@@ -569,7 +569,11 @@ pub fn init(umamusume: *const Il2CppImage) {
         GET_CRIAUDIOMANAGER_ADDR = get_method_addr(AudioManager, c"get_CriAudioManager", 0);
         GET_CUE_LENGTH_ADDR = get_method_addr(AudioManager, c"GetCueLength", 2);
         PLAY_BGM_FROM_NAME_ADDR = get_method_addr(AudioManager, c"PlayBgmFromName", 8);
-        GET_VOLUME_ADDR = get_method_addr(AudioManager, c"GetVolume", 1);
+        GET_VOLUME_ADDR = crate::il2cpp::symbols::get_method_overload_by_type_names(
+            AudioManager,
+            "GetVolume",
+            &["AudioManager.Category"],
+        );
 
         _SONGPLAYBACK_FIELD = get_field_from_name(AudioManager, c"_songPlayback");
         _SONGCHARAPLAYBACKS_FIELD = get_field_from_name(AudioManager, c"_songCharaPlaybacks");
