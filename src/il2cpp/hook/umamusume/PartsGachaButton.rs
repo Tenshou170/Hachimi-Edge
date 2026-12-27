@@ -6,7 +6,7 @@ use crate::{
             UnityEngine_CoreModule::{Component, GameObject, RectTransform},
             UnityEngine_UI::Text as UIText,
         },
-        symbols::{get_field_from_name, get_field_object_value, get_method_addr},
+        symbols::{get_field_from_name, get_field_object_value, get_method_addr, get_method_addr_opt},
         types::*,
         utils::{apply_position_offset, apply_text_params},
     }
@@ -354,12 +354,10 @@ pub fn init(umamusume: *const Il2CppImage) {
         EXECUTABLE_FIELD = get_field_from_name(PartsGachaButton, c"_executable");
     }
 
-    if Hachimi::instance().game.region == Region::Japan {
-        let Initialize_addr = get_method_addr(PartsGachaButton, c"Initialize", 8);
+    if let Some(Initialize_addr) = get_method_addr_opt(PartsGachaButton, c"Initialize", 8) {
         new_hook!(Initialize_addr, InitializeJp);
     }
-    else {
-        let Initialize_addr = get_method_addr(PartsGachaButton, c"Initialize", 6);
+    else if let Some(Initialize_addr) = get_method_addr_opt(PartsGachaButton, c"Initialize", 6) {
         new_hook!(Initialize_addr, InitializeOther);
     }
 

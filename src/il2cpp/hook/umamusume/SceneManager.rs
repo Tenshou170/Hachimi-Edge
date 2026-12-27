@@ -1,6 +1,6 @@
 use std::sync::atomic::{self, AtomicBool};
 
-use crate::{core::{Hachimi, game::Region}, il2cpp::{symbols::get_method_addr, types::*}};
+use crate::il2cpp::{symbols::{get_method_addr, get_method_addr_opt}, types::*};
 
 use super::SceneDefine::SceneId;
 
@@ -148,12 +148,10 @@ pub fn init(umamusume: *const Il2CppImage) {
         }
     }
 
-    if Hachimi::instance().game.region == Region::Japan {
-        let ChangeView_addr = get_method_addr(SceneManager, c"ChangeView", 7);
+    if let Some(ChangeView_addr) = get_method_addr_opt(SceneManager, c"ChangeView", 7) {
         new_hook!(ChangeView_addr, ChangeViewJp);
     }
-    else {
-        let ChangeView_addr = get_method_addr(SceneManager, c"ChangeView", 5);
+    else if let Some(ChangeView_addr) = get_method_addr_opt(SceneManager, c"ChangeView", 5) {
         new_hook!(ChangeView_addr, ChangeViewOther);
     }
 
