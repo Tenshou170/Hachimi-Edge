@@ -1,5 +1,5 @@
 use crate::il2cpp::{
-    symbols::get_method_addr,
+    symbols::get_method_addr_opt,
     types::*
 };
 
@@ -28,10 +28,11 @@ pub fn init(umamusume: *const Il2CppImage) {
 
     unsafe {
         CLASS = JukeboxHomeTopUI;
-        GET_TEMPSETLISTPLAYINGDATA_ADDR = get_method_addr(JukeboxHomeTopUI, c"get_TempSetListPlayingData", 0);
-        SETPLAYMUSICFLAG_ADDR = get_method_addr(JukeboxHomeTopUI, c"SetPlayMusicFlag", 1);
-        PLAYREQUESTSONG_ADDR = get_method_addr(JukeboxHomeTopUI, c"PlayRequestSong", 0);
-        ONCLICKSETLISTARROW_ADDR = get_method_addr(JukeboxHomeTopUI, c"OnClickSetListArrow", 1);
-        GET_JUKEBOXBGMSELECTOR_ADDR = get_method_addr(JukeboxHomeTopUI, c"get_JukeboxBgmSelector", 0);
+        GET_TEMPSETLISTPLAYINGDATA_ADDR = get_method_addr_opt(JukeboxHomeTopUI, c"get_TempSetListPlayingData", 0).unwrap_or(0);
+        SETPLAYMUSICFLAG_ADDR = get_method_addr_opt(JukeboxHomeTopUI, c"SetPlayMusicFlag", 1).unwrap_or(0);
+        PLAYREQUESTSONG_ADDR = get_method_addr_opt(JukeboxHomeTopUI, c"PlayRequestSong", 0).unwrap_or(0);
+        ONCLICKSETLISTARROW_ADDR = get_method_addr_opt(JukeboxHomeTopUI, c"OnClickSetListArrow", 1).unwrap_or(0);
+        // Absent on Global Android.
+        GET_JUKEBOXBGMSELECTOR_ADDR = get_method_addr_opt(JukeboxHomeTopUI, c"get_JukeboxBgmSelector", 0).unwrap_or(0);
     }
 }
