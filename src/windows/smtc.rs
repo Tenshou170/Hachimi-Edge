@@ -350,6 +350,12 @@ fn generate_thumbnail_and_update(texture: *mut Il2CppObject, smtc: &SystemMediaT
             return None;
         }
 
+        let readable_texture = Texture2D::new(width, height, crate::il2cpp::hook::UnityEngine_CoreModule::TextureFormat_RGBA32, false, false);
+        if readable_texture.is_null() {
+            THUMBNAIL_PENDING.store(false, Ordering::Relaxed);
+            return None;
+        }
+
         let render_texture = RenderTexture::GetTemporary(width, height);
         if render_texture.is_null() {
             THUMBNAIL_PENDING.store(false, Ordering::Relaxed);
@@ -359,13 +365,6 @@ fn generate_thumbnail_and_update(texture: *mut Il2CppObject, smtc: &SystemMediaT
         let prev_active = RenderTexture::GetActive();
         RenderTexture::SetActive(render_texture);
 
-        let readable_texture = Texture2D::new(width, height, crate::il2cpp::hook::UnityEngine_CoreModule::TextureFormat_RGBA32, false, false);
-        if readable_texture.is_null() {
-            RenderTexture::SetActive(prev_active);
-            RenderTexture::ReleaseTemporary(render_texture);
-            THUMBNAIL_PENDING.store(false, Ordering::Relaxed);
-            return None;
-        }
         Texture2D::ReadPixels(readable_texture, Rect_t { x: 0.0, y: 0.0, width: width as f32, height: height as f32 }, 0, 0);
         Texture2D::Apply(readable_texture);
 

@@ -9,7 +9,7 @@ use crate::{core::{ext::Utf16StringExt, Hachimi}, il2cpp::{
         UnityEngine_AssetBundleModule::AssetBundle::ASSET_PATH_PREFIX,
         UnityEngine_ImageConversionModule::ImageConversion
     },
-    symbols::{get_method_addr, Array},
+    symbols::{get_method_addr, get_method_overload_addr, Array},
     types::*, utils
 }};
 
@@ -26,7 +26,14 @@ impl_addr_wrapper_fn!(_ctor, CTOR_ADDR, (),
 );
 
 pub fn new(width: i32, height: i32, texture_format: i32, mip_chain: bool, linear: bool) -> *mut Il2CppObject {
-    let this = il2cpp_object_new(class());
+    let class = class();
+    if class.is_null() || unsafe { CTOR_ADDR } == 0 {
+        return null_mut();
+    }
+    let this = il2cpp_object_new(class);
+    if this.is_null() {
+        return null_mut();
+    }
     _ctor(this, width, height, texture_format, mip_chain, linear);
     this
 }
@@ -162,7 +169,22 @@ pub fn init(UnityEngine_CoreModule: *const Il2CppImage) {
 
     unsafe {
         CLASS = Texture2D;
-        CTOR_ADDR = get_method_addr(Texture2D, c".ctor", 5);
+        // Texture2D has two 5-arg constructors:
+        //   .ctor(int, int, TextureFormat, bool mipChain, bool linear)
+        //   .ctor(int, int, TextureFormat, int mipCount, bool linear)
+        // Resolving by arity alone can pick the int mipCount overload, causing
+        // garbage upper bytes from the bool argument to be passed as mipCount.
+        CTOR_ADDR = get_method_overload_addr(
+            Texture2D,
+            ".ctor",
+            &[
+                Il2CppTypeEnum_IL2CPP_TYPE_I4,
+                Il2CppTypeEnum_IL2CPP_TYPE_I4,
+                Il2CppTypeEnum_IL2CPP_TYPE_VALUETYPE,
+                Il2CppTypeEnum_IL2CPP_TYPE_BOOLEAN,
+                Il2CppTypeEnum_IL2CPP_TYPE_BOOLEAN,
+            ],
+        );
         GETPIXELS32_ADDR = il2cpp_resolve_icall(c"UnityEngine.Texture2D::GetPixels32(System.Int32)".as_ptr());
         READPIXELS_ADDR = get_method_addr(Texture2D, c"ReadPixels", 3);
         APPLY_ADDR = get_method_addr(Texture2D, c"Apply", 0);
