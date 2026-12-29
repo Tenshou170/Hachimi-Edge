@@ -197,7 +197,9 @@ mod LiveTheaterInfo;
 pub mod DownloadPathRegister;
 pub mod SceneDefine;
 pub mod GameDefine;
+pub mod HomeDefine;
 pub mod MasterDataManager;
+pub mod MasterHomeEventSchedule;
 pub mod MasterHomeEnvSetting;
 pub mod MasterSkillData;
 pub mod race_telemetry;
@@ -396,6 +398,7 @@ pub fn init() {
     SceneDefine::init(image);
     GameDefine::init(image);
     MasterDataManager::init(image);
+    MasterHomeEventSchedule::init(image);
     MasterHomeEnvSetting::init(image);
     MasterSkillData::init(image);
 }
