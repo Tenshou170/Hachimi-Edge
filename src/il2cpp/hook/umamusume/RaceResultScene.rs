@@ -2,8 +2,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::il2cpp::{symbols::get_method_addr_opt, types::*};
 
-use super::RaceViewBase;
-
 static RACE_RESULT_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 pub fn is_active() -> bool {
@@ -15,9 +13,7 @@ pub fn clear_active() {
 }
 
 fn set_active() {
-    if !RACE_RESULT_ACTIVE.swap(true, Ordering::AcqRel) {
-        RaceViewBase::restore_race_disabled_heads(0, true);
-    }
+    RACE_RESULT_ACTIVE.store(true, Ordering::Release);
 }
 
 type NoArgsFn = extern "C" fn(this: *mut Il2CppObject);

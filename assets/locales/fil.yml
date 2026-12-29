@@ -336,7 +336,6 @@ config_editor:
   hook_libc_dlopen: "Pilitin ang libc dlopen hook (Waydroid/emulator)"
   keep_screen_on: "Pigilan ang pag-timeout ng screen"
   discord_rpc: "Discord RPC"
-  enable_smtc: "Paganahin ang Windows Media Controls"
   unavailable_wine_proton: "Hindi available sa Wine/Proton"
   notification_tp: "Notipikasyon ng Pagbawi ng TP"
   notification_rp: "Notipikasyon ng Pagbawi ng RP"

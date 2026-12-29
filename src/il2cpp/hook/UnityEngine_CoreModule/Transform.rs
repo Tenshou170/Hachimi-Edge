@@ -1,12 +1,9 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::{
-    core::free_camera::{self, CameraScene},
-    il2cpp::{
-        api::{il2cpp_class_get_type, il2cpp_resolve_icall, il2cpp_type_get_object},
-        symbols::get_method_addr,
-        types::*
-    }
+use crate::il2cpp::{
+    api::{il2cpp_class_get_type, il2cpp_resolve_icall, il2cpp_type_get_object},
+    symbols::get_method_addr,
+    types::*,
 };
 
 static mut CLASS: *mut Il2CppClass = 0 as _;
@@ -97,22 +94,10 @@ type TransformLookAtFn = extern "C" fn(
 type TransformSetQuaternionFn = extern "C" fn(this: *mut Il2CppObject, value: *mut Quaternion_t);
 
 extern "C" fn Transform_set_position_Injected(this: *mut Il2CppObject, value: *mut Vector3_t) {
-    if UPDATE_RACE_CAMERA.load(Ordering::Relaxed) &&
-        free_camera::is_scene_enabled(CameraScene::Race) &&
-        !value.is_null()
-    {
-        unsafe { *value = free_camera::race_camera_pos(*value); }
-    }
     get_orig_fn!(Transform_set_position_Injected, TransformSetVectorFn)(this, value);
 }
 
 extern "C" fn Transform_set_localPosition_Injected(this: *mut Il2CppObject, value: *mut Vector3_t) {
-    if UPDATE_RACE_CAMERA.load(Ordering::Relaxed) &&
-        free_camera::is_scene_enabled(CameraScene::Race) &&
-        !value.is_null()
-    {
-        unsafe { *value = free_camera::race_camera_pos(*value); }
-    }
     get_orig_fn!(Transform_set_localPosition_Injected, TransformSetVectorFn)(this, value);
 }
 
@@ -121,16 +106,6 @@ extern "C" fn Transform_Internal_LookAt_Injected(
     world_position: *mut Vector3_t,
     world_up: *mut Vector3_t,
 ) {
-    if UPDATE_RACE_CAMERA.load(Ordering::Relaxed) && free_camera::is_scene_enabled(CameraScene::Race) {
-        if let Some(mut rot) = free_camera::camera_rotation() {
-            get_orig_fn!(Transform_set_rotation_Injected, TransformSetQuaternionFn)(this, &mut rot);
-            return;
-        }
-
-        if !world_position.is_null() {
-            unsafe { *world_position = free_camera::camera_look_at(); }
-        }
-    }
     get_orig_fn!(Transform_Internal_LookAt_Injected, TransformLookAtFn)(this, world_position, world_up);
 }
 
@@ -139,9 +114,6 @@ extern "C" fn Transform_set_rotation_Injected(this: *mut Il2CppObject, value: *m
 }
 
 extern "C" fn Transform_set_localRotation_Injected(this: *mut Il2CppObject, value: *mut Quaternion_t) {
-    if UPDATE_RACE_CAMERA.load(Ordering::Relaxed) && free_camera::is_scene_enabled(CameraScene::Race) {
-        return;
-    }
     get_orig_fn!(Transform_set_localRotation_Injected, TransformSetQuaternionFn)(this, value);
 }
 

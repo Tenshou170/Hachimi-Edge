@@ -820,9 +820,9 @@ pub fn get_all_cards() -> Vec<(i32, i32)> {
 
 pub fn get_master_text(category: i32, index: i32) -> Option<String> {
     // Cache up to 512 unique (category, index) pairs — master data is stable
-    // within a session and this function is called on every SMTC metadata
-    // update and every msgpack notification, so even a few repeated lookups
-    // add up to many DB open+query+close cycles per second without caching.
+    // within a session and this function is called on every msgpack notification,
+    // so even a few repeated lookups add up to many DB open+query+close cycles
+    // per second without caching.
     static CACHE: Lazy<Mutex<LruCache<(i32, i32), Option<String>>>> =
         Lazy::new(|| Mutex::new(LruCache::new(NonZeroUsize::new(512).unwrap())));
 

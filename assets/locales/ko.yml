@@ -334,7 +334,6 @@ config_editor:
   hook_libc_dlopen: "libc dlopen 후킹 강제 사용 (Waydroid/에뮬레이터)"
   keep_screen_on: "화면 꺼짐 방지"
   discord_rpc: "디스코드 RPC"
-  enable_smtc: "Windows 미디어 컨트롤 (SMTC) 활성화"
   unavailable_wine_proton: "Wine/Proton 환경에서는 사용할 수 없음"
   notification_tp: "TP 완전 회복 알림"
   notification_rp: "RP 완전 회복 알림"

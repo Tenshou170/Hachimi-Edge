@@ -113,16 +113,10 @@ pub fn render(editor: &ConfigEditor, config: &mut crate::core::hachimi::Config, 
 
     #[cfg(target_os = "windows")]
     {
-        let supports_smtc    = crate::windows::capabilities::supports_smtc();
         let supports_toasts  = crate::windows::capabilities::supports_scheduled_toasts();
         let supports_taskbar = crate::windows::capabilities::supports_taskbar_progress();
 
         ConfigEditor::list_tile_switch(ui, t!("config_editor.discord_rpc"), &mut config.windows.discord_rpc, true);
-
-        ConfigEditor::list_tile_switch_with_hint(
-            ui, t!("config_editor.enable_smtc"), &mut config.windows.enable_smtc,
-            supports_smtc, t!("config_editor.unavailable_wine_proton"),
-        );
 
         for (label_key, val) in [
             ("config_editor.notification_tp",    &mut config.notification_tp    as &mut bool),

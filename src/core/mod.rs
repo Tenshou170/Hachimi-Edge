@@ -40,4 +40,3 @@ pub mod race_director;
 pub mod taskbar;
 
 pub mod theme;
-pub mod free_camera;

@@ -332,7 +332,6 @@ config_editor:
   hook_libc_dlopen: "Принудительный хук libc dlopen (Waydroid/эмулятор)"
   keep_screen_on: "Не выключать экран"
   discord_rpc: "Discord RPC"
-  enable_smtc: "Включить медиа-клавиши Windows"
   unavailable_wine_proton: "Недоступно под Wine/Proton"
   notification_tp: "Уведомление о восстановлении TP"
   notification_rp: "Уведомление о восстановлении RP"

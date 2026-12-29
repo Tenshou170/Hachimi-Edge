@@ -38,17 +38,6 @@ pub const KEYCODE_SHIFT_LEFT: jint = 59;
 pub const KEYCODE_SHIFT_RIGHT: jint = 60;
 pub const KEYCODE_CTRL_LEFT: jint = 113;
 pub const KEYCODE_CTRL_RIGHT: jint = 114;
-pub const KEYCODE_BUTTON_A: jint = 96;
-pub const KEYCODE_BUTTON_B: jint = 97;
-pub const KEYCODE_BUTTON_X: jint = 99;
-pub const KEYCODE_BUTTON_Y: jint = 100;
-pub const KEYCODE_BUTTON_L1: jint = 102;
-pub const KEYCODE_BUTTON_R1: jint = 103;
-pub const KEYCODE_BUTTON_L2: jint = 104;
-pub const KEYCODE_BUTTON_R2: jint = 105;
-pub const KEYCODE_BUTTON_START: jint = 108;
-#[allow(dead_code)]
-pub const KEYCODE_BUTTON_SELECT: jint = 109;
 pub const KEYCODE_0: jint = 7;
 pub const KEYCODE_1: jint = 8;
 pub const KEYCODE_2: jint = 9;

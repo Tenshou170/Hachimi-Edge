@@ -1,7 +1,5 @@
-use crate::core::free_camera::{self, CameraScene};
 use crate::il2cpp::{
     api::il2cpp_resolve_icall,
-    hook::umamusume::{RaceCameraManager, RaceResultScene},
     symbols::get_method_addr,
     types::*,
 };
@@ -45,22 +43,11 @@ pub fn set_farClipPlane_raw(this: *mut Il2CppObject, value: f32) {
     get_orig_fn!(Camera_set_farClipPlane, CameraSetFloatFn)(this, value);
 }
 
-fn should_override_camera(this: *mut Il2CppObject) -> bool {
-    if free_camera::is_scene_enabled(CameraScene::Live) {
-        return true;
-    }
-    free_camera::is_scene_enabled(CameraScene::Race)
-        && !RaceResultScene::is_active()
-        && RaceCameraManager::is_managed_race_camera(this)
+fn should_override_camera(_this: *mut Il2CppObject) -> bool {
+    false
 }
 
 extern "C" fn Camera_get_fieldOfView(this: *mut Il2CppObject) -> f32 {
-    if should_override_camera(this) {
-        let scene = free_camera::scene();
-        if let Some(fov) = free_camera::fov_for_scene(scene) {
-            return fov;
-        }
-    }
     get_orig_fn!(Camera_get_fieldOfView, CameraGetFloatFn)(this)
 }
 

@@ -333,7 +333,6 @@ config_editor:
   hook_libc_dlopen: "強制 libc dlopen 掛鉤（Waydroid/模擬器）"
   keep_screen_on: "防止螢幕逾時"
   discord_rpc: "Discord RPC"
-  enable_smtc: "啟用 Windows 媒體控制"
   unavailable_wine_proton: "在 Wine/Proton 下無法使用"
   notification_tp: "TP 恢復通知"
   notification_rp: "RP 恢復通知"

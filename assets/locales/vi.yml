@@ -329,7 +329,6 @@ config_editor:
   hook_libc_dlopen: "Buộc hook libc dlopen (Waydroid/giả lập)"
   keep_screen_on: "Ngăn màn hình tắt tự động"
   discord_rpc: "Discord RPC"
-  enable_smtc: "Bật điều khiển phương tiện Windows"
   unavailable_wine_proton: "Không khả dụng trên Wine/Proton"
   notification_tp: "Thông báo hồi phục TP"
   notification_rp: "Thông báo hồi phục RP"

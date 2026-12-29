@@ -40,6 +40,10 @@ fn is_replay_sim_supported() -> bool {
 
 static WAS_ACTIVE: AtomicBool = AtomicBool::new(false);
 
+pub fn reset_active_flag() {
+    WAS_ACTIVE.store(false, Ordering::Release);
+}
+
 /// Called unconditionally from `GameSystem_Update`, every game-thread frame, on both
 /// platforms. Cheap no-op outside an active race.
 pub fn collect_frame() {
@@ -130,6 +134,9 @@ pub fn collect_frame() {
         }
     }
     let arr: Array<*mut Il2CppObject> = Array::from(horse_infos);
+    if arr.len() > 64 {
+        return;
+    }
     let course = race_director::course_distance() as f32;
     let target = race_director::followed_gate();
 
@@ -187,6 +194,9 @@ fn read_predicted_result(horse_manager: *mut Il2CppObject) {
         return;
     }
     let arr: Array<*mut Il2CppObject> = Array::from(result_array);
+    if arr.len() > 64 {
+        return;
+    }
     for (i, elem) in unsafe { arr.as_slice() }.iter().copied().enumerate() {
         if elem.is_null() {
             continue;

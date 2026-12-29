@@ -12,10 +12,6 @@ pub fn is_wine() -> bool {
     *IS_WINE
 }
 
-pub fn supports_smtc() -> bool {
-    !is_wine()
-}
-
 pub fn supports_taskbar_progress() -> bool {
     !is_wine()
 }

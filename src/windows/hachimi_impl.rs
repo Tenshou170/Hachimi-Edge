@@ -135,7 +135,7 @@ pub fn on_hooking_finished(hachimi: &Hachimi) {
 
     // Detect Wine/Proton and log it
     if crate::windows::capabilities::is_wine() {
-        info!("Wine/Proton detected — disabling SMTC, taskbar progress, and scheduled toast integration");
+        info!("Wine/Proton detected — disabling taskbar progress and scheduled toast integration");
     }
 
     // Kill unity crash handler (just to be safe)
@@ -197,8 +197,6 @@ pub struct Config {
     pub taskbar_show_progress_on_download: bool,
     #[serde(default)]
     pub taskbar_show_progress_on_connecting: bool,
-    #[serde(default = "Config::default_true")]
-    pub enable_smtc: bool,
     #[serde(default = "Config::default_true")]
     pub ui_loading_show_orientation_guide: bool,
     #[serde(default = "Config::default_true")]

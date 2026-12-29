@@ -335,7 +335,6 @@ config_editor:
   hook_libc_dlopen: "Forzar hook libc dlopen (Waydroid/emulador)"
   keep_screen_on: "Evitar tiempo de espera de pantalla"
   discord_rpc: "Discord RPC"
-  enable_smtc: "Activar controles multimedia de Windows"
   unavailable_wine_proton: "No disponible en Wine/Proton"
   notification_tp: "Notificación de recuperación de TP"
   notification_rp: "Notificación de recuperación de RP"

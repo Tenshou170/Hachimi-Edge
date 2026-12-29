@@ -228,36 +228,12 @@ impl Hachimi {
         };
     }
 
-    fn migrate_legacy_free_camera(raw: &str, config: &mut Config) {
-        let Ok(value) = serde_json::from_str::<serde_json::Value>(raw) else {
-            return;
-        };
-        let Some(obj) = value.as_object() else {
-            return;
-        };
-        if obj.contains_key("free_camera") {
-            return;
-        }
-        let Some(legacy_fc) = obj
-            .get("windows")
-            .and_then(serde_json::Value::as_object)
-            .and_then(|w| w.get("free_camera"))
-        else {
-            return;
-        };
-        if let Ok(parsed) = serde_json::from_value::<super::free_camera::FreeCameraConfig>(legacy_fc.clone()) {
-            info!("Migrated legacy windows.free_camera config to top-level free_camera");
-            config.free_camera = parsed;
-        }
-    }
-
     fn load_config(data_dir: &Path, _region: &Region) -> Result<Config, Error> {
         let config_path = data_dir.join("config.json");
         if fs::metadata(&config_path).is_ok() {
             let json = fs::read_to_string(&config_path)?;
             match serde_json::from_str::<Config>(&json) {
                 Ok(mut config) => {
-                    Self::migrate_legacy_free_camera(&json, &mut config);
                     Self::finalize_loaded_config(&mut config);
                     Ok(config)
                 }
@@ -1226,16 +1202,16 @@ pub struct Config {
     pub force_allow_dynamic_camera: bool,
     #[serde(default)]
     pub live_theater_allow_same_chara: bool,
-    #[serde(default = "Config::default_live_vocals_swap")]
-    pub live_vocals_swap: [i32; 6],
-    #[serde(default)]
-    pub live_vocals_swap_presets: std::collections::BTreeMap<i32, [i32; 6]>,
     #[serde(default)]
     pub homescreen_bgseason: crate::il2cpp::hook::umamusume::TimeUtil::BgSeason,
     #[serde(default)]
     pub disable_skill_name_translation: bool,
     #[serde(default)]
     pub disable_tap_effect: bool,
+    #[serde(default = "Config::default_live_vocals_swap")]
+    pub live_vocals_swap: [i32; 6],
+    #[serde(default)]
+    pub live_vocals_swap_presets: std::collections::BTreeMap<i32, [i32; 6]>,
     #[serde(default)]
     pub hide_ingame_ui_hotkey: bool,
     #[serde(default)]
@@ -1262,8 +1238,6 @@ pub struct Config {
     pub race_playback_key_enable: bool,
     #[serde(default)]
     pub race_director: RaceDirectorConfig,
-    #[serde(default)]
-    pub free_camera: super::free_camera::FreeCameraConfig,
     #[serde(default)]
     pub disabled_hooks: FnvHashSet<String>,
     #[serde(flatten)]
@@ -1394,9 +1368,6 @@ impl Config {
     fn default_ui_animation_scale() -> f32 {
         1.0
     }
-    fn default_live_vocals_swap() -> [i32; 6] {
-        [0; 6]
-    }
     fn default_champions_live_resource_id() -> i32 {
         15
     }
@@ -1423,6 +1394,9 @@ impl Config {
     }
     fn default_bg_update_interval_sec() -> u64 {
         3600
+    }
+    fn default_live_vocals_swap() -> [i32; 6] {
+        [0; 6]
     }
 }
 
@@ -2331,15 +2305,15 @@ mod tests {
     #[test]
     fn sanitize_config_rewrites_duplicate_fields() {
         // Duplicate keys can appear in configs written by older builds that had
-        // `enable_smtc` defined in both the top-level Config struct and the
+        // `disable_translations` defined in both the top-level Config struct and the
         // flattened hachimi_impl::Config. The sanitizer must produce valid JSON
         // (one occurrence per key) regardless of the input.
         let test_json = r#"
         {
           "language": "en",
           "config_schema_version": 2,
-          "enable_smtc": false,
-          "enable_smtc": true
+          "disable_translations": false,
+          "disable_translations": true
         }
         "#;
 
@@ -2355,15 +2329,15 @@ mod tests {
 
         let sanitized = fs::read_to_string(&config_path).expect("read sanitized config");
 
-        // Must parse cleanly and contain exactly one occurrence of enable_smtc.
+        // Must parse cleanly and contain exactly one occurrence of disable_translations.
         let parsed: serde_json::Value = serde_json::from_str(&sanitized)
             .expect("sanitized config must be valid JSON");
         let obj = parsed.as_object().expect("must be a JSON object");
-        let occurrences = sanitized.matches("\"enable_smtc\"").count();
-        assert_eq!(occurrences, 1, "sanitized config must deduplicate enable_smtc");
+        let occurrences = sanitized.matches("\"disable_translations\"").count();
+        assert_eq!(occurrences, 1, "sanitized config must deduplicate disable_translations");
         // serde_json::Value picks the last duplicate value when parsing — sanitizer
         // preserves that (true), so the canonical file should have true here.
-        assert_eq!(obj.get("enable_smtc").and_then(|v| v.as_bool()), Some(true));
+        assert_eq!(obj.get("disable_translations").and_then(|v| v.as_bool()), Some(true));
 
         serde_json::from_str::<Config>(&sanitized)
             .expect("sanitized config must deserialize into Config");
@@ -2383,44 +2357,12 @@ mod tests {
         let config_path = temp_dir.join("config.json");
         fs::write(
             &config_path,
-            r#"{ "language": "en", "config_schema_version": 2, "enable_smtc": false, "enable_smtc": true }"#,
+            r#"{ "language": "en", "config_schema_version": 2, "disable_translations": false, "disable_translations": true }"#,
         )
         .expect("write duplicate-key config");
 
         let config = Hachimi::load_config(&temp_dir, &Region::Unknown)
             .expect("load config should recover from duplicate keys");
-        // Last value (true) wins — this tests recovery, not preference.
-        #[cfg(target_os = "windows")]
-        assert!(config.windows.enable_smtc);
-        #[cfg(not(target_os = "windows"))]
         assert_eq!(config.config_schema_version, 2);
-    }
-
-    #[test]
-    fn load_config_migrates_legacy_windows_free_camera() {
-        let temp_dir = std::env::temp_dir().join(format!(
-            "hachimi_free_camera_migrate_test_{}",
-            SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos()
-        ));
-        fs::create_dir_all(&temp_dir).expect("create temp dir");
-        let config_path = temp_dir.join("config.json");
-        fs::write(
-            &config_path,
-            r#"{
-              "config_schema_version": 2,
-              "windows": {
-                "free_camera": {
-                  "enabled": true,
-                  "live_fov": 72.5
-                }
-              }
-            }"#,
-        )
-        .expect("write legacy config");
-
-        let config = Hachimi::load_config(&temp_dir, &Region::Unknown)
-            .expect("load config should migrate windows.free_camera");
-        assert!(config.free_camera.enabled);
-        assert!((config.free_camera.live_fov - 72.5).abs() < f32::EPSILON);
     }
 }

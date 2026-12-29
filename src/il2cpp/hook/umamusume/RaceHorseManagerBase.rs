@@ -25,6 +25,7 @@ extern "C" fn RaceHorseManagerBase_Init(this: *mut Il2CppObject, raceInfo: *mut 
     // collect_frame() never sees stale GATE_OPEN/RACE_FINISHED from the prior race.
     // Called unconditionally — independent of race_director.enabled in config.
     crate::core::race_director::on_race_start();
+    super::race_telemetry::reset_active_flag();
     // Best-effort cross-race hygiene, before this race starts running:
     // - a prior seek that crossed the finish can leave the game's skip-to-race-end
     //   flag latched on a reused RaceManager, which would fast-forward this race to

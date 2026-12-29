@@ -327,7 +327,6 @@ config_editor:
   hook_libc_dlopen: "libc dlopen フックを強制 (Waydroid/エミュレータ)"
   keep_screen_on: "画面のタイムアウトを防止"
   discord_rpc: "Discord RPC"
-  enable_smtc: "Windows メディアコントロールを有効化"
   unavailable_wine_proton: "Wine/Proton 環境では利用できません"
   notification_tp: "TP 回復通知"
   notification_rp: "RP 回復通知"

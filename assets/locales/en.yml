@@ -328,7 +328,6 @@ config_editor:
   hook_libc_dlopen: "Force libc dlopen hook (Waydroid/emulator)"
   keep_screen_on: "Prevent screen timeout"
   discord_rpc: "Discord RPC"
-  enable_smtc: "Enable Windows Media Controls"
   unavailable_wine_proton: "Unavailable under Wine/Proton"
   notification_tp: "TP Recovery Notification"
   notification_rp: "RP Recovery Notification"
