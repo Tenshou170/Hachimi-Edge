@@ -382,6 +382,7 @@ jobs:
             PLUGIN_TAG="plugins-v$VERSION"
           fi
           echo "PLUGIN_TAG=$PLUGIN_TAG" >> $GITHUB_ENV
+          echo "PLUGIN_VERSION=${PLUGIN_TAG#plugins-}" >> $GITHUB_ENV
 
       - name: Destroy existing plugin release and tag
         run: |
@@ -409,7 +410,7 @@ jobs:
       - name: Create plugins release notes
         run: |
           cat <<EOF > PLUGINS_CHANGELOG.md
-          First-party Hachimi Edge plugins release (${{ env.PLUGIN_TAG }}).
+          First-party Hachimi Edge plugins release (${{ env.PLUGIN_VERSION }}).
 
           Included plugins:
           - \`hachimi-freecam\` (Free Camera & Live/Race camera overrides)
@@ -418,7 +419,7 @@ jobs:
       - name: Upload plugin binaries to separate release
         uses: softprops/action-gh-release@v3
         with:
-          name: "Hachimi Edge Plugins ${{ env.PLUGIN_TAG }}"
+          name: "Hachimi Edge Plugins ${{ env.PLUGIN_VERSION }}"
           body_path: PLUGINS_CHANGELOG.md
           fail_on_unmatched_files: true
           make_latest: "false"
