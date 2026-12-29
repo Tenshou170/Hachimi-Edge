@@ -5,7 +5,7 @@ Hachimi Edge 是一个使用 Rust 编写的跨平台游戏增强与翻译模组�
 > **仅支持特定目标平台：** 不支持 Linux 或 Windows GNU/MinGW 目标。若尝试使用这些目标，`build.rs` 会立即报错并提示正确的构建命令。
 
 > [!NOTE]
-> 完整的发布流水线——包括 Windows 安装器与 Cellar 构建——位于 [`.github/workflows/create_release.yml`](../.github/workflows/create_release.yml)，这是官方构建产物生成方式的权威参考。
+> 完整的发布流水线——包括 Windows 安装器与 Cellar 构建——位于 [`.github/workflows/create_release.yml`](../.github/workflows/create_release.yml)，这是官方构建产物生成方式的权威参考。 该工作流提供 `build_main`、`build_plugins` 以及可选的 `plugin_tag` 输入参数，并将主模组构建（`v<version>`）与第一方插件（`plugins-v<version>`）作为独立的 Release 发布。
 
 ---
 

@@ -5,7 +5,7 @@ Hachimi Edge は Rust で書かれたクロスプラットフォームのゲー�
 > **対応ターゲットのみ：** Linux および Windows GNU/MinGW ターゲットは非対応です。これらのターゲットを指定すると、`build.rs` が正しいコマンドを案内する明確なエラーを出して即座に失敗します。
 
 > [!NOTE]
-> Windows インストーラーや Cellar のビルドを含む完全なリリースパイプラインは [`.github/workflows/create_release.yml`](../.github/workflows/create_release.yml) にあります。公式の成果物がどのように生成されるかの権威あるリファレンスです。
+> Windows インストーラーや Cellar のビルドを含む完全なリリースパイプラインは [`.github/workflows/create_release.yml`](../.github/workflows/create_release.yml) にあります。公式の成果物がどのように生成されるかの権威あるリファレンスです。 このワークフローは `build_main`、`build_plugins`、および任意の `plugin_tag` 入力を提供し、メイン MOD のビルド（`v<version>`）とファーストパーティプラグイン（`plugins-v<version>`）を別々のリリースとして公開します。
 
 ---
 

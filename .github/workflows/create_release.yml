@@ -16,11 +16,6 @@ on:
         type: boolean
         required: true
         default: true
-      create_release:
-        description: "Publish GitHub release(s)"
-        type: boolean
-        required: true
-        default: true
       plugin_tag:
         description: "Custom tag for the plugins release (defaults to plugins-v<version>)"
         type: string
@@ -305,7 +300,7 @@ jobs:
   release-main:
     needs: [build-android, build-windows]
     runs-on: ubuntu-latest
-    if: inputs.build_main && inputs.create_release && !contains(github.event.head_commit.message, '[ci skip]')
+    if: inputs.build_main && !contains(github.event.head_commit.message, '[ci skip]')
     steps:
       - uses: actions/checkout@v7
         with:
@@ -362,7 +357,7 @@ jobs:
   release-plugins:
     needs: [build-plugins-android, build-plugins-windows]
     runs-on: ubuntu-latest
-    if: inputs.build_plugins && inputs.create_release && !contains(github.event.head_commit.message, '[ci skip]')
+    if: inputs.build_plugins && !contains(github.event.head_commit.message, '[ci skip]')
     steps:
       - uses: actions/checkout@v7
         with:
