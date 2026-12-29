@@ -9,22 +9,42 @@ target = "x86_64-pc-windows-msvc"
 # toolchain via dtolnay/rust-toolchain@stable).
 
 # Aliases for Windows host
-# xbuild = "build --release"
-# xcheck = "check --release"
+# xbuild  = "build --release -p hachimi"
+# xcheck  = "check --release -p hachimi"
 # xclippy = "clippy --target x86_64-pc-windows-msvc -- -D warnings"
-# xtest = "test --no-run"
+# xtest   = "test --no-run"
+# xwbuild = "build --release --workspace"
+# xwcheck = "check --release --workspace"
+# xpbuild = "build --release -p hachimi-freecam"
+# xpcheck = "check --release -p hachimi-freecam"
 
-# Aliases for Linux/macOS host (cross-compiling using cargo-xwin)
-xbuild = "xwin build --target x86_64-pc-windows-msvc --release"
-xcheck = "xwin check --release"
-xclippy = "xwin clippy --target x86_64-pc-windows-msvc -- -D warnings"
-xtest = "xwin test --no-run"
+# Aliases for Linux/macOS host (cross-compiling Windows using cargo-xwin)
+xbuild   = "xwin build --release --target x86_64-pc-windows-msvc -p hachimi"
+xcheck   = "xwin check --release --target x86_64-pc-windows-msvc -p hachimi"
+xclippy  = "xwin clippy --target x86_64-pc-windows-msvc -- -D warnings"
+xtest    = "xwin test --no-run"
+
+xwbuild  = "xwin build --release --workspace --target x86_64-pc-windows-msvc"
+xwcheck  = "xwin check --release --workspace --target x86_64-pc-windows-msvc"
+xwclippy = "xwin clippy --release --workspace --target x86_64-pc-windows-msvc -- -D warnings"
+
+xpbuild  = "xwin build --release --target x86_64-pc-windows-msvc -p hachimi-freecam"
+xpcheck  = "xwin check --release --target x86_64-pc-windows-msvc -p hachimi-freecam"
+xpclippy = "xwin clippy --release --target x86_64-pc-windows-msvc -p hachimi-freecam -- -D warnings"
 
 # Aliases for Android target
-abuild = "build --release --target aarch64-linux-android"
-acheck = "check --target aarch64-linux-android --release"
-aclippy = "clippy --target aarch64-linux-android -- -D warnings"
-atest = "test --target aarch64-linux-android --no-run"
+abuild   = "build --release --target aarch64-linux-android -p hachimi"
+acheck   = "check --release --target aarch64-linux-android -p hachimi"
+aclippy  = "clippy --target aarch64-linux-android -- -D warnings"
+atest    = "test --target aarch64-linux-android --no-run"
+
+awbuild  = "build --release --workspace --target aarch64-linux-android"
+awcheck  = "check --release --workspace --target aarch64-linux-android"
+awclippy = "clippy --release --workspace --target aarch64-linux-android -- -D warnings"
+
+apbuild  = "build --release --target aarch64-linux-android -p hachimi-freecam"
+apcheck  = "check --release --target aarch64-linux-android -p hachimi-freecam"
+apclippy = "clippy --release --target aarch64-linux-android -p hachimi-freecam -- -D warnings"
 
 [target.aarch64-linux-android]
 # Windows host

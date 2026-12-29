@@ -5,11 +5,7 @@ env:
 
 on:
   push:
-    branches:
-      - main
   pull_request:
-    branches:
-      - "**"
 
 jobs:
   clippy-windows:
@@ -30,10 +26,12 @@ jobs:
           filters: |
             code_changed:
               - 'src/**'
+              - 'plugins/**'
               - 'assets/locales/**'
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'build.rs'
+              - '.cargo/config.toml'
               - '.github/workflows/clippy_check.yml'
 
       - name: Install Rust
@@ -84,7 +82,7 @@ jobs:
 
       - name: Run Clippy (Windows)
         if: steps.filter.outputs.code_changed == 'true'
-        run: cargo xwin clippy --target x86_64-pc-windows-msvc -- -D warnings
+        run: cargo xwin clippy --release --workspace --target x86_64-pc-windows-msvc -- -D warnings
 
   clippy-android:
     name: Clippy (Android)
@@ -99,10 +97,12 @@ jobs:
           filters: |
             code_changed:
               - 'src/**'
+              - 'plugins/**'
               - 'assets/locales/**'
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'build.rs'
+              - '.cargo/config.toml'
               - '.github/workflows/clippy_check.yml'
 
       - name: Setup Android NDK Environment
@@ -129,4 +129,4 @@ jobs:
 
       - name: Run Clippy (Android)
         if: steps.filter.outputs.code_changed == 'true'
-        run: cargo clippy --target aarch64-linux-android -- -D warnings
+        run: cargo clippy --release --workspace --target aarch64-linux-android -- -D warnings

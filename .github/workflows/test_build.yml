@@ -9,8 +9,6 @@ concurrency:
 
 on:
   push:
-    branches:
-      - main
     paths-ignore:
       - 'README.md'
       - 'README-*.md'
@@ -19,8 +17,25 @@ on:
       - 'docs/**'
       - '.gitignore'
       - 'rustfmt.toml'
-      - '.github/**'
+      - '.cargo/audit.toml'
       - 'assets/locales/**'
+      - '.github/workflows/audit.yml'
+      - '.github/workflows/clippy_check.yml'
+      - '.github/workflows/create_release.yml'
+  pull_request:
+    paths-ignore:
+      - 'README.md'
+      - 'README-*.md'
+      - 'BUILDING.md'
+      - 'BUILDING-*.md'
+      - 'docs/**'
+      - '.gitignore'
+      - 'rustfmt.toml'
+      - '.cargo/audit.toml'
+      - 'assets/locales/**'
+      - '.github/workflows/audit.yml'
+      - '.github/workflows/clippy_check.yml'
+      - '.github/workflows/create_release.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -106,7 +121,7 @@ jobs:
       - name: Build Hachimi for Windows
         run: |
           mkdir -p build
-          cargo xwin build --target x86_64-pc-windows-msvc --target-dir build --release
+          cargo xwin build --target x86_64-pc-windows-msvc --target-dir build --release -p hachimi
           mv build/x86_64-pc-windows-msvc/release/hachimi.dll build/
         env:
           HACHIMI_IGNORE_DIRTY: "false"
@@ -114,25 +129,21 @@ jobs:
 
       - name: Build Cellar
         run: |
-          git clone --depth 1 --revision d4c3f79801c8131e26df585766c35e5ce11ec57f https://github.com/Hachimi-Hachimi/Cellar
-          cd Cellar
-          cargo xwin build --target x86_64-pc-windows-msvc --target-dir build --release
-          mv build/x86_64-pc-windows-msvc/release/cellar.dll build/
-          cd ..
+          git clone --depth 1 --revision d4c3f79801c8131e26df585766c35e5ce11ec57f https://github.com/Hachimi-Hachimi/Cellar "$RUNNER_TEMP/Cellar"
+          cargo xwin build --manifest-path "$RUNNER_TEMP/Cellar/Cargo.toml" --target x86_64-pc-windows-msvc --target-dir "$RUNNER_TEMP/Cellar/build" --release
+          mv "$RUNNER_TEMP/Cellar/build/x86_64-pc-windows-msvc/release/cellar.dll" "$RUNNER_TEMP/cellar.dll"
 
       - name: Check out FunnyHoney
-        run: git clone --depth 1 --revision 418b5348bd9b7376cc7485c591ca69d49aa4d805 https://gitlab.com/LeadRDRK/FunnyHoney.git
+        run: git clone --depth 1 --revision 418b5348bd9b7376cc7485c591ca69d49aa4d805 https://gitlab.com/LeadRDRK/FunnyHoney.git "$RUNNER_TEMP/FunnyHoney"
 
       - name: Build Installer
         run: |
-          git clone --depth 1 --revision 0387eb987aa9bc446415844e321125dff16e210f https://github.com/teiosteppa/Installer
-          cp build/hachimi.dll Installer/
-          mv Cellar/build/cellar.dll Installer/
-          mv FunnyHoney/FunnyHoney.exe Installer/
-          cd Installer
-          cargo xwin build --target x86_64-pc-windows-msvc --target-dir build --release --features compress_bin
-          cd ..
-          mv Installer/build/x86_64-pc-windows-msvc/release/hachimi_installer.exe build/
+          git clone --depth 1 --revision 0387eb987aa9bc446415844e321125dff16e210f https://github.com/teiosteppa/Installer "$RUNNER_TEMP/Installer"
+          cp build/hachimi.dll "$RUNNER_TEMP/Installer/"
+          mv "$RUNNER_TEMP/cellar.dll" "$RUNNER_TEMP/Installer/"
+          mv "$RUNNER_TEMP/FunnyHoney/FunnyHoney.exe" "$RUNNER_TEMP/Installer/"
+          cargo xwin build --manifest-path "$RUNNER_TEMP/Installer/Cargo.toml" --target x86_64-pc-windows-msvc --target-dir "$RUNNER_TEMP/Installer/build" --release --features compress_bin
+          mv "$RUNNER_TEMP/Installer/build/x86_64-pc-windows-msvc/release/hachimi_installer.exe" build/
 
       - name: Get checksums for Windows binaries
         run: |
@@ -154,3 +165,89 @@ jobs:
             build/blake3.json
             build/hachimi.dll
             build/hachimi_installer.exe
+
+  build-plugins-android:
+    runs-on: ubuntu-latest
+    if: "!contains(github.event.head_commit.message, '[ci skip]')"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: swatinem/rust-cache@v2
+        with:
+          prefix-key: plugins-android
+      - name: Install cargo-ndk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+      - name: Build first-party plugins for Android
+        run: |
+          mkdir -p build/plugins-android
+          cargo ndk -t arm64-v8a -o build/plugins-android build --release \
+            -p hachimi-freecam
+          mv build/plugins-android/arm64-v8a/*.so build/plugins-android/
+          rmdir build/plugins-android/arm64-v8a
+      - name: Upload Android plugin binaries
+        uses: actions/upload-artifact@v7
+        with:
+          name: plugins-android-test
+          path: |
+            build/plugins-android/*.so
+
+  build-plugins-windows:
+    runs-on: ubuntu-latest
+    if: "!contains(github.event.head_commit.message, '[ci skip]')"
+    env:
+      CFLAGS_x86_64_pc_windows_msvc: "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"
+      CXXFLAGS_x86_64_pc_windows_msvc: "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"
+      CFLAGS: "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"
+      CXXFLAGS: "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: swatinem/rust-cache@v2
+        with:
+          prefix-key: plugins-windows-msvc
+      - name: Setup Windows MSVC Cross-Compile Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-19 lld-19 llvm-19
+          echo "/usr/lib/llvm-19/bin" >> $GITHUB_PATH
+          for tool in clang clang++ clang-cl lld lld-link ld.lld llvm-ar llvm-lib; do
+            if [ -f "/usr/lib/llvm-19/bin/$tool" ]; then
+              sudo ln -sf "/usr/lib/llvm-19/bin/$tool" "/usr/local/bin/$tool"
+            elif command -v "$tool" >/dev/null 2>&1; then
+              sudo ln -sf "$(which "$tool")" "/usr/local/bin/$tool"
+            fi
+          done
+          if [ ! -f /usr/local/bin/llvm-lib ]; then
+            if [ -f /usr/lib/llvm-19/bin/llvm-ar ]; then
+              sudo ln -sf /usr/lib/llvm-19/bin/llvm-ar /usr/local/bin/llvm-lib
+            elif command -v llvm-ar >/dev/null 2>&1; then
+              sudo ln -sf "$(which llvm-ar)" /usr/local/bin/llvm-lib
+            fi
+          fi
+      - name: Install cargo-xwin
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-xwin@0.23.1
+      - name: Cache cargo-xwin MSVC CRT & Windows SDK
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/cargo-xwin
+          key: ${{ runner.os }}-xwin-cache-v1
+      - name: Build first-party plugins for Windows
+        run: |
+          mkdir -p build/plugins-windows
+          cargo xwin build --target x86_64-pc-windows-msvc --target-dir build/target --release \
+            -p hachimi-freecam
+          cp build/target/x86_64-pc-windows-msvc/release/*.dll build/plugins-windows/
+      - name: Upload Windows plugin binaries
+        uses: actions/upload-artifact@v7
+        with:
+          name: plugins-windows-test
+          path: |
+            build/plugins-windows/*.dll
