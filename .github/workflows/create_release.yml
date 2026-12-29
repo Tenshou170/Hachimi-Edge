@@ -327,13 +327,13 @@ jobs:
       - name: Download main build artifacts
         uses: actions/download-artifact@v8
         with:
-          pattern: android
-          path: artifacts
+          name: android
+          path: artifacts/android
       - name: Download Windows build artifacts
         uses: actions/download-artifact@v8
         with:
-          pattern: windows
-          path: artifacts
+          name: windows
+          path: artifacts/windows
 
       - name: Create release notes
         run: |
@@ -352,6 +352,8 @@ jobs:
         with:
           name: "Hachimi Edge ${{ env.RELEASE_VERSION }}"
           body_path: CHANGELOG.md
+          fail_on_unmatched_files: true
+          make_latest: "true"
           files: |
             artifacts/android/*
             artifacts/windows/*
@@ -368,12 +370,18 @@ jobs:
 
       - name: Resolve plugins release tag
         run: |
-          if [ -n "${{ inputs.plugin_tag }}" ]; then
-            echo "PLUGIN_TAG=${{ inputs.plugin_tag }}" >> $GITHUB_ENV
+          RAW_TAG="${{ inputs.plugin_tag }}"
+          if [ -n "$RAW_TAG" ]; then
+            case "$RAW_TAG" in
+              plugins-*) PLUGIN_TAG="$RAW_TAG" ;;
+              v*)        PLUGIN_TAG="plugins-$RAW_TAG" ;;
+              *)         PLUGIN_TAG="plugins-v$RAW_TAG" ;;
+            esac
           else
             VERSION=$(awk '/^\[package\]/{flag=1} flag && /^version/{print $3; exit}' Cargo.toml | tr -d '"')
-            echo "PLUGIN_TAG=plugins-v$VERSION" >> $GITHUB_ENV
+            PLUGIN_TAG="plugins-v$VERSION"
           fi
+          echo "PLUGIN_TAG=$PLUGIN_TAG" >> $GITHUB_ENV
 
       - name: Destroy existing plugin release and tag
         run: |
@@ -386,13 +394,17 @@ jobs:
       - name: Download Android plugin artifacts
         uses: actions/download-artifact@v8
         with:
-          pattern: plugins-android
-          path: artifacts
+          name: plugins-android
+          path: artifacts/plugins-android
       - name: Download Windows plugin artifacts
         uses: actions/download-artifact@v8
         with:
-          pattern: plugins-windows
-          path: artifacts
+          name: plugins-windows
+          path: artifacts/plugins-windows
+
+      - name: Verify downloaded plugin artifacts
+        run: |
+          ls -la artifacts/plugins-android artifacts/plugins-windows
 
       - name: Create plugins release notes
         run: |
@@ -408,6 +420,8 @@ jobs:
         with:
           name: "Hachimi Edge Plugins ${{ env.PLUGIN_TAG }}"
           body_path: PLUGINS_CHANGELOG.md
+          fail_on_unmatched_files: true
+          make_latest: "false"
           files: |
             artifacts/plugins-android/*
             artifacts/plugins-windows/*
