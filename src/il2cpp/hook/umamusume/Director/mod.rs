@@ -1393,13 +1393,13 @@ extern "C" fn UpdateTransparentCamera(
     }
 }
 
-type OnDestroyFn = extern "C" fn(this: *mut Il2CppObject);
-extern "C" fn Director_OnDestroy(this: *mut Il2CppObject) {
+type DirectorDestroyFn = extern "C" fn(this: *mut Il2CppObject);
+extern "C" fn Director_Destroy(this: *mut Il2CppObject) {
     let current = ACTIVE_DIRECTOR.load(Ordering::Acquire);
     if current == this as usize {
         clear_active();
     }
-    get_orig_fn!(Director_OnDestroy, OnDestroyFn)(this);
+    get_orig_fn!(Director_Destroy, DirectorDestroyFn)(this);
 }
 
 pub fn init(umamusume: *const Il2CppImage) {
@@ -1461,8 +1461,12 @@ pub fn init(umamusume: *const Il2CppImage) {
     let awake_addr = get_method_addr(Director, c"Awake", 0);
     new_hook!(awake_addr, Awake);
 
-    if let Some(on_destroy_addr) = get_method_addr_opt(Director, c"OnDestroy", 0) {
-        new_hook!(on_destroy_addr, Director_OnDestroy);
+    // Hook Destroy() instead of OnDestroy(): on Android (both JP and Global),
+    // OnDestroy() is a 4-byte tail-call stub (`b Destroy`) immediately before
+    // Destroy(), so inline-hooking OnDestroy() overwrites Destroy()'s prologue
+    // and crashes at the end of a concert.
+    if let Some(destroy_addr) = get_method_addr_opt(Director, c"Destroy", 0) {
+        new_hook!(destroy_addr, Director_Destroy);
     }
 
     let mut pause_live_addr = get_method_addr(Director, c"PauseLive", 1);
