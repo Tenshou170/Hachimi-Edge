@@ -1,7 +1,7 @@
 use std::ffi::{c_char, c_void, CStr, CString};
 
 use egui::Align;
-use egui_material3::{MaterialButton, MaterialCheckbox, MaterialTextField};
+use egui_material3::{MaterialButton, MaterialCheckbox, MaterialSlider, MaterialTextField};
 use once_cell::sync::OnceCell;
 
 use crate::{
@@ -16,7 +16,7 @@ use crate::{
     },
 };
 
-const VERSION: i32 = 3;
+const VERSION: i32 = 4;
 
 static PLUGIN_VTABLE: OnceCell<Vtable> = OnceCell::new();
 static DATA_DIR_CSTR: once_cell::sync::OnceCell<CString> = once_cell::sync::OnceCell::new();
@@ -185,6 +185,32 @@ unsafe extern "C" fn il2cpp_find_nested_class(
     il2cpp::symbols::find_nested_class(class, CStr::from_ptr(name))
         .inspect_err(|e| error!("{}", e))
         .unwrap_or(0 as _)
+}
+
+unsafe extern "C" fn il2cpp_get_method_overload_by_type_names(
+    class: *mut Il2CppClass,
+    name: *const c_char,
+    expected_types: *const *const c_char,
+    expected_count: usize,
+) -> *mut c_void {
+    if class.is_null() || name.is_null() || (expected_count > 0 && expected_types.is_null()) {
+        return std::ptr::null_mut();
+    }
+    let Ok(name_str) = CStr::from_ptr(name).to_str() else {
+        return std::ptr::null_mut();
+    };
+    let mut types = Vec::with_capacity(expected_count);
+    for i in 0..expected_count {
+        let ptr = *expected_types.add(i);
+        if ptr.is_null() {
+            return std::ptr::null_mut();
+        }
+        let Ok(t) = CStr::from_ptr(ptr).to_str() else {
+            return std::ptr::null_mut();
+        };
+        types.push(t);
+    }
+    il2cpp::symbols::get_method_overload_by_type_names(class, name_str, &types) as *mut c_void
 }
 
 unsafe extern "C" fn il2cpp_resolve_icall(name: *const c_char) -> Il2CppMethodPointer {
@@ -752,6 +778,154 @@ unsafe extern "C" fn gui_ui_searchable_combobox(
     }
 
     changed
+}
+
+unsafe extern "C" fn gui_ui_slider_f32(
+    ui: *mut c_void,
+    value: *mut f32,
+    min: f32,
+    max: f32,
+    step: f32,
+    _decimals: usize,
+) -> bool {
+    let Some(ui) = ui_from_ptr(ui) else {
+        return false;
+    };
+    if value.is_null() || !min.is_finite() || !max.is_finite() || min >= max {
+        return false;
+    }
+    let mut current = *value;
+    let mut slider = MaterialSlider::new(&mut current, min..=max).show_value(true);
+    if step.is_finite() && step > 0.0 {
+        slider = slider.step(step);
+    }
+    let changed = ui.add(slider).changed();
+    if changed {
+        *value = current;
+    }
+    changed
+}
+
+unsafe extern "C" fn gui_ui_slider_i32(
+    ui: *mut c_void,
+    value: *mut i32,
+    min: i32,
+    max: i32,
+    step: i32,
+) -> bool {
+    let Some(ui) = ui_from_ptr(ui) else {
+        return false;
+    };
+    if value.is_null() || min >= max {
+        return false;
+    }
+    let mut current = *value as f32;
+    let mut slider = MaterialSlider::new(&mut current, (min as f32)..=(max as f32)).show_value(true);
+    if step > 0 {
+        slider = slider.step(step as f32);
+    }
+    let changed = ui.add(slider).changed();
+    if changed {
+        *value = current.round().clamp(min as f32, max as f32) as i32;
+    }
+    changed
+}
+
+unsafe extern "C" fn gui_ui_slider_u32(
+    ui: *mut c_void,
+    value: *mut u32,
+    min: u32,
+    max: u32,
+    step: u32,
+) -> bool {
+    let Some(ui) = ui_from_ptr(ui) else {
+        return false;
+    };
+    if value.is_null() || min >= max {
+        return false;
+    }
+    let mut current = *value as f32;
+    let mut slider = MaterialSlider::new(&mut current, (min as f32)..=(max as f32)).show_value(true);
+    if step > 0 {
+        slider = slider.step(step as f32);
+    }
+    let changed = ui.add(slider).changed();
+    if changed {
+        *value = current.round().clamp(min as f32, max as f32) as u32;
+    }
+    changed
+}
+
+unsafe extern "C" fn hachimi_get_hwnd() -> *mut c_void {
+    #[cfg(target_os = "windows")]
+    {
+        crate::windows::wnd_hook::get_target_hwnd().0 as *mut c_void
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        std::ptr::null_mut()
+    }
+}
+
+unsafe extern "C" fn hachimi_get_master_text(
+    category: i32,
+    index: i32,
+    out_buf: *mut c_char,
+    out_len: usize,
+) -> usize {
+    let Some(text) = crate::il2cpp::sql::get_master_text(category, index) else {
+        return 0;
+    };
+    let bytes = text.as_bytes();
+    if out_buf.is_null() || out_len == 0 {
+        return bytes.len();
+    }
+    let copy_len = bytes.len().min(out_len.saturating_sub(1));
+    std::ptr::copy_nonoverlapping(bytes.as_ptr(), out_buf as *mut u8, copy_len);
+    *(out_buf as *mut u8).add(copy_len) = 0;
+    copy_len
+}
+
+pub type InputEventCallback =
+    unsafe extern "C" fn(event_type: i32, event_ptr: *mut c_void, userdata: *mut c_void) -> bool;
+
+struct RegisteredInputCallback {
+    callback: InputEventCallback,
+    userdata: usize,
+}
+
+static INPUT_CALLBACKS: once_cell::sync::Lazy<std::sync::Mutex<Vec<RegisteredInputCallback>>> =
+    once_cell::sync::Lazy::new(|| std::sync::Mutex::new(Vec::new()));
+
+unsafe extern "C" fn hachimi_register_input_callback(
+    callback: Option<InputEventCallback>,
+    userdata: *mut c_void,
+) -> bool {
+    let Some(callback) = callback else {
+        return false;
+    };
+    if let Ok(mut list) = INPUT_CALLBACKS.lock() {
+        list.push(RegisteredInputCallback {
+            callback,
+            userdata: userdata as usize,
+        });
+        true
+    } else {
+        false
+    }
+}
+
+#[allow(dead_code)]
+pub fn dispatch_input_event(event_type: i32, event_ptr: *mut c_void) -> bool {
+    let Ok(list) = INPUT_CALLBACKS.lock() else {
+        return false;
+    };
+    for entry in list.iter() {
+        if unsafe { (entry.callback)(event_type, event_ptr, entry.userdata as *mut c_void) } {
+            return true;
+        }
+    }
+    false
 }
 
 unsafe extern "C" fn gui_get_menu_width() -> f32 {
@@ -1341,6 +1515,9 @@ pub extern "C" fn hachimi_get_api(name: *const c_char) -> *mut c_void {
         "il2cpp_get_method_overload_addr" => il2cpp_get_method_overload_addr as *mut c_void,
         "il2cpp_get_method_cached" => il2cpp_get_method_cached as *mut c_void,
         "il2cpp_get_method_addr_cached" => il2cpp_get_method_addr_cached as *mut c_void,
+        "il2cpp_get_method_overload_by_type_names" => {
+            il2cpp_get_method_overload_by_type_names as *mut c_void
+        }
         "il2cpp_find_nested_class" => il2cpp_find_nested_class as *mut c_void,
         "il2cpp_resolve_icall" => il2cpp_resolve_icall as *mut c_void,
         "il2cpp_class_get_methods" => il2cpp_class_get_methods as *mut c_void,
@@ -1396,6 +1573,12 @@ pub extern "C" fn hachimi_get_api(name: *const c_char) -> *mut c_void {
         "hachimi_get_base_dir" => hachimi_get_base_dir as *mut c_void,
         "hachimi_get_data_path" => hachimi_get_data_path as *mut c_void,
         "gui_ui_searchable_combobox" => gui_ui_searchable_combobox as *mut c_void,
+        "gui_ui_slider_f32" => gui_ui_slider_f32 as *mut c_void,
+        "gui_ui_slider_i32" => gui_ui_slider_i32 as *mut c_void,
+        "gui_ui_slider_u32" => gui_ui_slider_u32 as *mut c_void,
+        "hachimi_get_hwnd" => hachimi_get_hwnd as *mut c_void,
+        "hachimi_get_master_text" => hachimi_get_master_text as *mut c_void,
+        "hachimi_register_input_callback" => hachimi_register_input_callback as *mut c_void,
         _ => std::ptr::null_mut(),
     }
 }
