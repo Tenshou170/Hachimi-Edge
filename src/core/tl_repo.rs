@@ -766,6 +766,17 @@ impl Updater {
         true
     }
 
+    // Fetch real ZIP Content-Length when available, returning None otherwise
+    fn fetch_zip_content_length(zip_url: &str) -> Option<usize> {
+        let agent = ureq::Agent::new_with_config(ureq_config());
+        let res = agent.head(zip_url).call().ok()?;
+        res.headers()
+            .get("Content-Length")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|s| s.parse::<usize>().ok())
+            .filter(|&size| size > 0)
+    }
+
     fn check_for_updates_internal(&self, pedantic_main: bool, pedantic_mod: bool, silent: bool, transient: bool) -> Result<(), Error> {
         let quiet = silent || transient;
 
@@ -1058,12 +1069,18 @@ impl Updater {
                 &index.base_url,
             );
 
-            // Calculate actual download size
-            let actual_download_size = if will_use_zip {
+            // Calculate actual download size — prefer real ZIP Content-Length when available
+            let mut actual_download_size = if will_use_zip {
                 total_size
             } else {
                 update_size
             };
+            if will_use_zip {
+                if let Some(zip_size) = Self::fetch_zip_content_length(&index.zip_url) {
+                    debug!("Using ZIP Content-Length from header: {}", zip_size);
+                    actual_download_size = zip_size;
+                }
+            }
 
             // Store update info with all relevant sizes
             self.new_update.store(Arc::new(Some(UpdateInfo {
@@ -1087,21 +1104,21 @@ impl Updater {
             } else if let Some(mutex) = Gui::instance() {
                 // Determine the dialog message based on download strategy
                 let dialog_message = if will_use_zip && update_size > 0 {
-                    let size_ratio = total_size as f64 / update_size.max(1) as f64;
+                    let size_ratio = actual_download_size as f64 / update_size.max(1) as f64;
 
                     if size_ratio >= ZIP_SIZE_WARNING_RATIO {
                         // Warn user about larger ZIP download
                         debug!(
-                            "ZIP download warning: changed={}, total={}, ratio={:.2}x",
+                            "ZIP download warning: changed={}, download={}, ratio={:.2}x",
                             Size::from_bytes(update_size).format().with_base(Base::Base10),
-                            Size::from_bytes(total_size).format().with_base(Base::Base10),
+                            Size::from_bytes(actual_download_size).format().with_base(Base::Base10),
                             size_ratio
                         );
 
                         t!(
                             "tl_update_dialog.content_zip_warning",
                             changed_size = Size::from_bytes(update_size).format().with_base(Base::Base10),
-                            download_size = Size::from_bytes(total_size).format().with_base(Base::Base10)
+                            download_size = Size::from_bytes(actual_download_size).format().with_base(Base::Base10)
                         )
                     } else {
                         // ZIP is being used but size difference is not significant
@@ -1571,7 +1588,13 @@ impl Updater {
                     total_size,
                     &mod_index.base_url,
                 );
-            let actual_download_size = if will_use_zip { total_size } else { update_size };
+            let mut actual_download_size = if will_use_zip { total_size } else { update_size };
+            if will_use_zip {
+                if let Some(zip_size) = Self::fetch_zip_content_length(&mod_index.zip_url) {
+                    debug!("Using mod ZIP Content-Length from header: {}", zip_size);
+                    actual_download_size = zip_size;
+                }
+            }
 
             self.fresh_install.store(is_fresh_install, atomic::Ordering::Relaxed);
             self.new_mod_update.store(Arc::new(Some(ModUpdateInfo {
@@ -1963,21 +1986,8 @@ impl Updater {
         let mut error_count = 0;
 
         {
-            let total_size_header = ureq::Agent::new_with_config(ureq_config())
-                .head(&update_info.zip_url)
-                .call()
-                .ok()
-                .and_then(|res| {
-                    res.headers()
-                        .get("Content-Length")
-                        .and_then(|v| v.to_str().ok())
-                        .and_then(|s| s.parse::<usize>().ok())
-                });
-
-            let progress_total = match total_size_header {
-                Some(size) if size > 0 => size,
-                _ => update_info.size,
-            };
+            // Use ModUpdateInfo.size — already resolved to Content-Length in check phase
+            let progress_total = update_info.size;
 
             let downloaded = Arc::new(AtomicUsize::new(0));
             let self_clone = self.clone();
@@ -2419,30 +2429,8 @@ impl Updater {
         let mut error_count = 0;
 
         {
-            let total_size_header = ureq::Agent::new_with_config(ureq_config())
-                .head(&update_info.zip_url)
-                .call()
-                .ok()
-                .and_then(|res| {
-                    res.headers()
-                        .get("Content-Length")
-                        .and_then(|v| v.to_str().ok())
-                        .and_then(|s| s.parse::<usize>().ok())
-                });
-
-            let progress_total = match total_size_header {
-                Some(size) if size > 0 => {
-                    debug!(
-                        "Using Content-Length from header for progress bar: {}",
-                        size
-                    );
-                    size
-                }
-                _ => {
-                    debug!("Server did not provide a valid Content-Length. Using fallback size from index: {}", update_info.size);
-                    update_info.size
-                }
-            };
+            // Use UpdateInfo.size — already resolved to Content-Length in check phase
+            let progress_total = update_info.size;
 
             let downloaded = Arc::new(AtomicUsize::new(0));
             let self_clone = self.clone();
