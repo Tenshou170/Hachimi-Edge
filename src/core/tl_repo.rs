@@ -321,9 +321,9 @@ static NUM_THREADS: Lazy<usize> = Lazy::new(|| {
     max(1, parallelism / 2)
 });
 
-const INCREMENTAL_UPDATE_LIMIT_GITHUB: usize = 55;
-const INCREMENTAL_UPDATE_LIMIT_GITLAB: usize = 250;
-const MOD_INCREMENTAL_UPDATE_LIMIT: usize = 100;
+const INCREMENTAL_UPDATE_LIMIT_GITHUB: usize = 55; // +55 files approx can trigger error 403
+const INCREMENTAL_UPDATE_LIMIT_GITLAB: usize = 200; // safe buffer below the raw endpoint cap
+const INCREMENTAL_UPDATE_LIMIT_DEFAULT: usize = 250; // default cap for other hosts to avoid rate limits
 const INCREMENTAL_SIZE_RATIO_THRESHOLD: f64 = 0.8;
 const ZIP_SIZE_WARNING_RATIO: f64 = 1.2; // Warn if ZIP is 1.2x larger than changes
 
@@ -747,13 +747,15 @@ impl Updater {
         total_size: usize,
         base_url: &str,
     ) -> bool {
-        // if it's on GitHub and the update has > 55 files, use ZIP to avoid 403 errors
-        if Self::is_github_hosted(base_url) && file_count > INCREMENTAL_UPDATE_LIMIT_GITHUB {
-            return true;
-        }
+        let file_limit = if Self::is_github_hosted(base_url) {
+            INCREMENTAL_UPDATE_LIMIT_GITHUB
+        } else if Self::is_gitlab_hosted(base_url) {
+            INCREMENTAL_UPDATE_LIMIT_GITLAB
+        } else {
+            INCREMENTAL_UPDATE_LIMIT_DEFAULT
+        };
 
-        // for GitLab, 250 file limit is a safe safe buffer below the raw endpoint cap of 300
-        if Self::is_gitlab_hosted(base_url) && file_count > INCREMENTAL_UPDATE_LIMIT_GITLAB {
+        if file_count > file_limit {
             return true;
         }
 
@@ -1581,13 +1583,12 @@ impl Updater {
             }
             info!("Mod updates detected: {} files need updating out of {} total", update_files.len(), mod_index.files.len());
             info!("  Detected as new_mod: {}, lazy_updates enabled: {}", is_new_mod, !pedantic && config.lazy_translation_updates);
-            let will_use_zip = update_files.len() > MOD_INCREMENTAL_UPDATE_LIMIT
-                || Self::should_use_zip_download(
-                    update_files.len(),
-                    update_size,
-                    total_size,
-                    &mod_index.base_url,
-                );
+            let will_use_zip = Self::should_use_zip_download(
+                update_files.len(),
+                update_size,
+                total_size,
+                &mod_index.base_url,
+            );
             let mut actual_download_size = if will_use_zip { total_size } else { update_size };
             if will_use_zip {
                 if let Some(zip_size) = Self::fetch_zip_content_length(&mod_index.zip_url) {
@@ -1826,7 +1827,8 @@ impl Updater {
                     }
                     let mut job = DownloadJob::new(thread_agent);
 
-                    while let Ok(repo_file) = receiver_clone.lock().unwrap_or_else(|e| e.into_inner()).recv() {
+                    loop {
+                        let Ok(repo_file) = receiver_clone.lock().unwrap_or_else(|e| e.into_inner()).recv() else { break };
                         if stop_signal_clone.load(atomic::Ordering::Relaxed) { break; }
 
                         let file_path = repo_file.get_fs_path(&localized_data_dir_clone);
@@ -2065,7 +2067,8 @@ impl Updater {
                         let mut buffer = vec![0u8; CHUNK_SIZE];
                         let mut hasher = blake3::Hasher::new();
 
-                        while let Ok(i) = receiver_clone.lock().unwrap_or_else(|e| e.into_inner()).recv() {
+                        loop {
+                            let Ok(i) = receiver_clone.lock().unwrap_or_else(|e| e.into_inner()).recv() else { break };
                             if stop_signal_clone.load(atomic::Ordering::Relaxed) { break; }
 
                             let mut zip_entry = match archive.by_index(i) {
@@ -2259,7 +2262,8 @@ impl Updater {
                     }
                     let mut job = DownloadJob::new(thread_agent);
 
-                    while let Ok(repo_file) = receiver_clone.lock().unwrap_or_else(|e| e.into_inner()).recv() {
+                    loop {
+                        let Ok(repo_file) = receiver_clone.lock().unwrap_or_else(|e| e.into_inner()).recv() else { break };
                         if stop_signal_clone.load(atomic::Ordering::Relaxed) {
                             break;
                         }
@@ -2509,7 +2513,8 @@ impl Updater {
                         let mut buffer = vec![0u8; CHUNK_SIZE];
                         let mut hasher = blake3::Hasher::new();
 
-                        while let Ok(i) = receiver_clone.lock().unwrap_or_else(|e| e.into_inner()).recv() {
+                        loop {
+                            let Ok(i) = receiver_clone.lock().unwrap_or_else(|e| e.into_inner()).recv() else { break };
                             if stop_signal_clone.load(atomic::Ordering::Relaxed) {
                                 break;
                             }
