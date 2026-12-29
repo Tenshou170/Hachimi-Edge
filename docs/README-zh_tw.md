@@ -47,7 +47,9 @@
 - **自動更新機制：** 內建更新器可在遊戲執行期間於背景下載並即時載入最新翻譯包。
 - **畫質與效能最佳化：** 提供解鎖幀率限制（FPS Unlock）及解析度縮放等圖形設定選項。
 - **跨平台支援：** 原生支援 Windows（DirectX 11 代理 DLL）與 Android（Dobby 內聯 Hook）。
-- **Windows 桌面整合：** Discord Rich Presence、Windows 媒體傳輸控制（SMTC，含即時歌曲封面縮圖）以及工作列進度顯示。
+- **Windows 桌面整合：** Discord Rich Presence 與工作列進度顯示。
+- **可擴展外掛 API (v4)：** 支援載入原生外掛以提供可選功能。第一方外掛作為獨立的 Cargo 工作區 crate 維護於本儲存庫中，並單獨發布 Release：
+  - `hachimi-freecam` — 自由鏡頭與演唱會／比賽鏡頭覆蓋
 
 ## 安裝指南
 

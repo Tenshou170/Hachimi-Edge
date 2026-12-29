@@ -5,7 +5,7 @@ Hachimi Edge は Rust で書かれたクロスプラットフォームのゲー�
 > **対応ターゲットのみ：** Linux および Windows GNU/MinGW ターゲットは非対応です。これらのターゲットを指定すると、`build.rs` が正しいコマンドを案内する明確なエラーを出して即座に失敗します。
 
 > [!NOTE]
-> Windows インストーラーや Cellar のビルドを含む完全なリリースパイプラインは [`.github/workflows/test_build.yml`](../.github/workflows/test_build.yml) にあります。公式の成果物がどのように生成されるかの権威あるリファレンスです。
+> Windows インストーラーや Cellar のビルドを含む完全なリリースパイプラインは [`.github/workflows/create_release.yml`](../.github/workflows/create_release.yml) にあります。公式の成果物がどのように生成されるかの権威あるリファレンスです。
 
 ---
 
@@ -130,19 +130,36 @@ RELEASE=1 ./tools/android/build.sh
 RELEASE=1 CARGOARGS="--features some_feature" ./tools/windows/build.sh
 ```
 
+### ファーストパーティプラグイン（ワークスペースクレート）
+
+```bash
+# Windows (x64 MSVC via cargo-xwin)
+cargo xpbuild
+
+# Android (ARM64)
+cargo apbuild
+# or via cargo-ndk (CI)
+cargo ndk -t arm64-v8a -o build/plugins-android build --release \
+  -p hachimi-freecam
+```
+
+プラグインは `hachimi_init_v3` をエクスポートし、Plugin API v4 をターゲットにします。
+
 ---
 
 ## 5. Cargo エイリアス一覧
 
 `.cargo/config.toml` で定義されています。`check`・`clippy`・`test` のエイリアスは CI のコマンドを（`-D warnings` を含めて）バイト単位で再現するため、ローカルでの実行は CI と完全に一致します。リリース成果物の生成には、ビルド系エイリアスではなく上記のビルドスクリプトを使用してください。
 
-| エイリアス | 説明 |
-|---|---|
-| `cargo xcheck` | Windows MSVC ターゲットのコンパイラチェック（release プロファイル） |
-| `cargo xbuild` | `cargo-xwin` による Windows MSVC のビルド（release プロファイル） |
-| `cargo xclippy` | Windows MSVC ターゲットの Clippy リント（`-D warnings`） |
-| `cargo xtest` | Windows MSVC ターゲットのテストをコンパイル（`--no-run`） |
-| `cargo acheck` | Android ARM64 ターゲットのコンパイラチェック（release プロファイル） |
-| `cargo abuild` | Android ARM64 のビルド（release プロファイル） |
-| `cargo aclippy` | Android ARM64 ターゲットの Clippy リント（`-D warnings`） |
-| `cargo atest` | Android ARM64 ターゲットのテストをコンパイル（`--no-run`） |
+| Scope | Windows (`cargo-xwin`) | Android (`aarch64-linux-android`) | Description |
+|---|---|---|---|
+| Main mod (`-p hachimi`) | `cargo xcheck` | `cargo acheck` | Release compiler check |
+| Main mod (`-p hachimi`) | `cargo xbuild` | `cargo abuild` | Release build |
+| Main mod (`-p hachimi`) | `cargo xclippy` | `cargo aclippy` | Clippy (`-D warnings`) |
+| Main mod (`-p hachimi`) | `cargo xtest` | `cargo atest` | Compile unit tests (`--no-run`) |
+| Full workspace (`--workspace`) | `cargo xwcheck` | `cargo awcheck` | Release check (main + plugins) |
+| Full workspace (`--workspace`) | `cargo xwbuild` | `cargo awbuild` | Release build (main + plugins) |
+| Full workspace (`--workspace`) | `cargo xwclippy` | `cargo awclippy` | Release Clippy (`-D warnings`) |
+| Plugins only | `cargo xpcheck` | `cargo apcheck` | Release check (first-party plugins) |
+| Plugins only | `cargo xpbuild` | `cargo apbuild` | Release build (first-party plugins) |
+| Plugins only | `cargo xpclippy` | `cargo apclippy` | Release Clippy (`-D warnings`) |

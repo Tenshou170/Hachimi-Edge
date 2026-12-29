@@ -5,7 +5,7 @@ Hachimi Edge là mod cải thiện và dịch thuật game đa nền tảng vi�
 > **Chỉ hỗ trợ các đích được liệt kê:** Các đích Linux và Windows GNU/MinGW không được hỗ trợ. `build.rs` sẽ báo lỗi ngay lập tức với các đích đó kèm thông báo rõ ràng chỉ đến lệnh đúng.
 
 > [!NOTE]
-> Toàn bộ quy trình phát hành — bao gồm trình cài Windows và các bản build Cellar — nằm trong [`.github/workflows/test_build.yml`](../.github/workflows/test_build.yml), tài liệu tham chiếu chính thức về cách các sản phẩm chính thức được tạo ra.
+> Toàn bộ quy trình phát hành — bao gồm trình cài Windows và các bản build Cellar — nằm trong [`.github/workflows/create_release.yml`](../.github/workflows/create_release.yml), tài liệu tham chiếu chính thức về cách các sản phẩm chính thức được tạo ra.
 
 ---
 
@@ -130,19 +130,36 @@ Cả hai tập lệnh build đều chuyển tiếp tham số bổ sung tới car
 RELEASE=1 CARGOARGS="--features some_feature" ./tools/windows/build.sh
 ```
 
+### Plugin chính chủ (workspace crates)
+
+```bash
+# Windows (x64 MSVC via cargo-xwin)
+cargo xpbuild
+
+# Android (ARM64)
+cargo apbuild
+# or via cargo-ndk (CI)
+cargo ndk -t arm64-v8a -o build/plugins-android build --release \
+  -p hachimi-freecam
+```
+
+Các plugin export `hachimi_init_v3` và nhắm tới Plugin API v4.
+
 ---
 
 ## 5. Tham chiếu alias Cargo
 
 Được định nghĩa trong `.cargo/config.toml`. Các alias `check`, `clippy` và `test` sao chép chính xác lệnh trong CI, bao gồm `-D warnings`, nên chạy cục bộ cho kết quả y hệt CI. Để tạo sản phẩm release, hãy dùng các tập lệnh build ở trên thay vì alias build.
 
-| Alias | Mô tả |
-|---|---|
-| `cargo xcheck` | Kiểm tra trình biên dịch cho đích Windows MSVC (profile release) |
-| `cargo xbuild` | Build Windows MSVC qua `cargo-xwin` (profile release) |
-| `cargo xclippy` | Lint Clippy cho đích Windows MSVC (`-D warnings`) |
-| `cargo xtest` | Biên dịch kiểm thử cho đích Windows MSVC (`--no-run`) |
-| `cargo acheck` | Kiểm tra trình biên dịch cho đích Android ARM64 (profile release) |
-| `cargo abuild` | Build Android ARM64 (profile release) |
-| `cargo aclippy` | Lint Clippy cho đích Android ARM64 (`-D warnings`) |
-| `cargo atest` | Biên dịch kiểm thử cho đích Android ARM64 (`--no-run`) |
+| Scope | Windows (`cargo-xwin`) | Android (`aarch64-linux-android`) | Description |
+|---|---|---|---|
+| Main mod (`-p hachimi`) | `cargo xcheck` | `cargo acheck` | Release compiler check |
+| Main mod (`-p hachimi`) | `cargo xbuild` | `cargo abuild` | Release build |
+| Main mod (`-p hachimi`) | `cargo xclippy` | `cargo aclippy` | Clippy (`-D warnings`) |
+| Main mod (`-p hachimi`) | `cargo xtest` | `cargo atest` | Compile unit tests (`--no-run`) |
+| Full workspace (`--workspace`) | `cargo xwcheck` | `cargo awcheck` | Release check (main + plugins) |
+| Full workspace (`--workspace`) | `cargo xwbuild` | `cargo awbuild` | Release build (main + plugins) |
+| Full workspace (`--workspace`) | `cargo xwclippy` | `cargo awclippy` | Release Clippy (`-D warnings`) |
+| Plugins only | `cargo xpcheck` | `cargo apcheck` | Release check (first-party plugins) |
+| Plugins only | `cargo xpbuild` | `cargo apbuild` | Release build (first-party plugins) |
+| Plugins only | `cargo xpclippy` | `cargo apclippy` | Release Clippy (`-D warnings`) |

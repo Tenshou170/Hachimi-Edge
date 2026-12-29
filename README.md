@@ -47,7 +47,11 @@ This project modifies game runtime behavior and violates the target application'
 - **Automatic Localization Updates:** Integrated updater downloads and reloads updated translation packages directly within the game runtime.
 - **Graphics Enhancement:** Device optimization features including target frame rate unlocking (FPS unlock) and resolution scaling.
 - **Cross-Platform:** Native support for Windows (DirectX 11 proxy DLL) and Android (Dobby inline hooks).
-- **Windows Desktop Integrations:** Discord Rich Presence, Windows Media Transport (SMTC) media controls with live jacket thumbnails, and taskbar progress reporting.
+- **Windows Desktop Integrations:** Discord Rich Presence and taskbar progress reporting.
+- **Live Vocals Swap:** Override singing character vocal slots globally or per song.
+- **Race Director & Telemetry:** Live race timing tower, followed horse stats, win probability, and optional predicted results overlay.
+- **Extensible Plugin API (v4):** Load native plugins for optional features. First-party plugins are maintained in this repository as separate Cargo workspace crates and published in their own release listing:
+  - `hachimi-freecam` — Free Camera & Live/Race camera overrides
 
 ## Installation
 

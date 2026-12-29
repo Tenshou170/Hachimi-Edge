@@ -47,7 +47,9 @@ Dự án này sửa đổi hành vi runtime của trò chơi và vi phạm Đi�
 - **Tự động cập nhật bản địa hóa:** Trình cập nhật tích hợp tải về và nạp lại các gói dịch thuật mới ngay khi trò chơi đang chạy.
 - **Cải thiện đồ họa:** Các tính năng tối ưu thiết bị, bao gồm mở khóa giới hạn tốc độ khung hình (FPS unlock) và co giãn độ phân giải.
 - **Đa nền tảng:** Hỗ trợ gốc trên Windows (DLL proxy DirectX 11) và Android (hook nội tuyến Dobby).
-- **Tích hợp desktop Windows:** Discord Rich Presence, điều khiển đa phương tiện Windows Media Transport (SMTC) với hình thu nhỏ bìa bài hát trực tiếp, và báo cáo tiến trình trên thanh tác vụ.
+- **Tích hợp desktop Windows:** Discord Rich Presence và hiển thị tiến trình trên taskbar.
+- **Plugin API mở rộng (v4):** Nạp các plugin native cho tính năng tùy chọn. Các plugin chính chủ được duy trì trong repo này dưới dạng các crate riêng trong Cargo workspace và phát hành tách biệt:
+  - `hachimi-freecam` — Free Camera & ghi đè camera Live/Race
 
 ## Cài đặt
 

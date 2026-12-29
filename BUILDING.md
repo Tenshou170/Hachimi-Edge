@@ -5,7 +5,7 @@ Hachimi Edge is a cross-platform game enhancement and translation mod written in
 > **Supported targets only:** Linux and Windows GNU/MinGW targets are not supported. `build.rs` will hard-fail those targets immediately with a clear error message pointing to the correct commands.
 
 > [!NOTE]
-> The full release pipeline — including the Windows installer and Cellar builds — lives in [`.github/workflows/test_build.yml`](.github/workflows/test_build.yml), which is the authoritative reference for how official artifacts are produced.
+> The full release pipeline — including the Windows installer, Cellar, and optional first-party plugin builds — lives in [`.github/workflows/create_release.yml`](.github/workflows/create_release.yml), which is the authoritative reference for how official artifacts are produced. The workflow exposes `build_main`, `build_plugins`, `create_release`, and optional `plugin_tag` inputs, publishing main mod builds (`v<version>`) and first-party plugins (`plugins-v<version>`) as separate releases.
 
 ---
 
@@ -129,19 +129,38 @@ The build scripts forward additional arguments to cargo via `CARGOARGS`:
 RELEASE=1 CARGOARGS="--features some_feature" ./tools/windows/build.sh
 ```
 
+### First-Party Plugins (Workspace Crates)
+
+Optional features live under `plugins/` as separate `cdylib` Cargo workspace members (`hachimi-freecam`):
+
+```bash
+# Windows (x64 MSVC via cargo-xwin)
+cargo xpbuild
+
+# Android (ARM64)
+cargo apbuild
+# or via cargo-ndk (matches CI)
+cargo ndk -t arm64-v8a -o build/plugins-android build --release \
+  -p hachimi-freecam
+```
+
+Plugins export `hachimi_init_v3` and target Plugin API v4.
+
 ---
 
 ## 5. Cargo Aliases Reference
 
-Defined in `.cargo/config.toml`. The `check`, `clippy`, and `test` aliases mirror the commands in CI byte-for-byte, including `-D warnings`, so a local run reproduces CI exactly. For producing release artifacts, use the build scripts above instead of the build aliases.
+Defined in [`.cargo/config.toml`](.cargo/config.toml). Every `*check` alias (and the workspace/plugin `*clippy` aliases) uses `--release` with an explicit `--target` so local runs match CI behavior.
 
-| Alias | Description |
-|---|---|
-| `cargo xcheck` | Compiler check for Windows MSVC target (release profile) |
-| `cargo xbuild` | Build for Windows MSVC via `cargo-xwin` (release profile) |
-| `cargo xclippy` | Clippy lint for Windows MSVC target (`-D warnings`) |
-| `cargo xtest` | Compile tests for Windows MSVC target (`--no-run`) |
-| `cargo acheck` | Compiler check for Android ARM64 target (release profile) |
-| `cargo abuild` | Build for Android ARM64 (release profile) |
-| `cargo aclippy` | Clippy lint for Android ARM64 target (`-D warnings`) |
-| `cargo atest` | Compile tests for Android ARM64 target (`--no-run`) |
+| Scope | Windows (`cargo-xwin`) | Android (`aarch64-linux-android`) | Description |
+|---|---|---|---|
+| Main mod (`-p hachimi`) | `cargo xcheck` | `cargo acheck` | Release compiler check |
+| Main mod (`-p hachimi`) | `cargo xbuild` | `cargo abuild` | Release build |
+| Main mod (`-p hachimi`) | `cargo xclippy` | `cargo aclippy` | Clippy (`-D warnings`) |
+| Main mod (`-p hachimi`) | `cargo xtest` | `cargo atest` | Compile unit tests (`--no-run`) |
+| Full workspace (`--workspace`) | `cargo xwcheck` | `cargo awcheck` | Release check (main + plugins) |
+| Full workspace (`--workspace`) | `cargo xwbuild` | `cargo awbuild` | Release build (main + plugins) |
+| Full workspace (`--workspace`) | `cargo xwclippy` | `cargo awclippy` | Release Clippy (`-D warnings`) |
+| Plugins only | `cargo xpcheck` | `cargo apcheck` | Release check (first-party plugins) |
+| Plugins only | `cargo xpbuild` | `cargo apbuild` | Release build (first-party plugins) |
+| Plugins only | `cargo xpclippy` | `cargo apclippy` | Release Clippy (`-D warnings`) |

@@ -47,7 +47,9 @@ Binabago ng proyektong ito ang pag-uugali ng laro sa runtime at lumalabag sa Mga
 - **Awtomatikong Update ng Lokalisasyon:** Ang built-in na updater ay nagda-download at nagre-reload ng mga napabantaying translation package nang direkta habang tumatakbo ang laro.
 - **Pagpapahusay sa Graphics:** Mga tampok na pag-optimize ng device, kabilang ang pag-unlock ng target frame rate (FPS unlock) at resolution scaling.
 - **Cross-Platform:** Native na suporta para sa Windows (DirectX 11 proxy DLL) at Android (Dobby inline hooks).
-- **Mga Integration sa Windows Desktop:** Discord Rich Presence, mga control ng media ng Windows Media Transport (SMTC) na may live na jacket thumbnail, at pag-uulat ng progreso sa taskbar.
+- **Mga Integration sa Windows Desktop:** Discord Rich Presence at pag-uulat ng progreso sa taskbar.
+- **Extensible Plugin API (v4):** Mag-load ng mga native plugin para sa mga opsyonal na feature. Ang mga first-party plugin ay pinapanatili sa repository na ito bilang hiwalay na Cargo workspace crates at ini-release nang hiwalay:
+  - `hachimi-freecam` — Free Camera at mga override ng Live/Race camera
 
 ## Pag-install
 

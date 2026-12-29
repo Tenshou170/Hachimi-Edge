@@ -47,7 +47,9 @@
 - **自动更新机制：** 内置更新器可在游戏运行期间后台下载并实时加载最新翻译包。
 - **画质与性能优化：** 提供解锁帧率限制（FPS Unlock）及分辨率缩放等图形配置项。
 - **跨平台支持：** 原生支持 Windows（DirectX 11 代理 DLL）与 Android（Dobby 内联 Hook）。
-- **Windows 桌面集成：** Discord Rich Presence、Windows 媒体传输控制（SMTC，含实时歌曲封面缩略图）以及任务栏进度显示。
+- **Windows 桌面集成：** Discord Rich Presence 与任务栏进度显示。
+- **可扩展插件 API (v4)：** 支持加载原生插件以提供可选功能。第一方插件作为独立的 Cargo 工作区 crate 维护在本仓库中，并单独发布 Release：
+  - `hachimi-freecam` — 自由镜头与演唱会／比赛镜头覆盖
 
 ## 安装指南
 

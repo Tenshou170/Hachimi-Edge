@@ -5,7 +5,7 @@ Hachimi Edge adalah mod peningkatan dan terjemahan game lintas platform yang dit
 > **Hanya target yang didukung:** Target Linux dan Windows GNU/MinGW tidak didukung. `build.rs` akan langsung gagal untuk target tersebut dengan pesan kesalahan yang jelas mengarah ke perintah yang benar.
 
 > [!NOTE]
-> Seluruh pipeline rilis — termasuk penginstal Windows dan build Cellar — ada di [`.github/workflows/test_build.yml`](../.github/workflows/test_build.yml), referensi resmi untuk cara artefak resmi dibuat.
+> Seluruh pipeline rilis — termasuk penginstal Windows dan build Cellar — ada di [`.github/workflows/create_release.yml`](../.github/workflows/create_release.yml), referensi resmi untuk cara artefak resmi dibuat.
 
 ---
 
@@ -130,19 +130,36 @@ Kedua skrip build meneruskan argumen tambahan ke cargo melalui `CARGOARGS`:
 RELEASE=1 CARGOARGS="--features some_feature" ./tools/windows/build.sh
 ```
 
+### Plugin Pihak Pertama (Crate Workspace)
+
+```bash
+# Windows (x64 MSVC via cargo-xwin)
+cargo xpbuild
+
+# Android (ARM64)
+cargo apbuild
+# or via cargo-ndk (CI)
+cargo ndk -t arm64-v8a -o build/plugins-android build --release \
+  -p hachimi-freecam
+```
+
+Plugin mengekspor `hachimi_init_v3` dan menargetkan Plugin API v4.
+
 ---
 
 ## 5. Referensi Alias Cargo
 
 Didefinisikan di `.cargo/config.toml`. Alias `check`, `clippy`, dan `test` mencerminkan perintah di CI secara persis, termasuk `-D warnings`, sehingga eksekusi lokal sama persis dengan CI. Untuk menghasilkan artefak rilis, gunakan skrip build di atas alih-alih alias build.
 
-| Alias | Deskripsi |
-|---|---|
-| `cargo xcheck` | Pemeriksaan kompilator untuk target Windows MSVC (profil release) |
-| `cargo xbuild` | Build untuk Windows MSVC melalui `cargo-xwin` (profil release) |
-| `cargo xclippy` | Lint Clippy untuk target Windows MSVC (`-D warnings`) |
-| `cargo xtest` | Kompilasi pengujian untuk target Windows MSVC (`--no-run`) |
-| `cargo acheck` | Pemeriksaan kompilator untuk target Android ARM64 (profil release) |
-| `cargo abuild` | Build untuk Android ARM64 (profil release) |
-| `cargo aclippy` | Lint Clippy untuk target Android ARM64 (`-D warnings`) |
-| `cargo atest` | Kompilasi pengujian untuk target Android ARM64 (`--no-run`) |
+| Scope | Windows (`cargo-xwin`) | Android (`aarch64-linux-android`) | Description |
+|---|---|---|---|
+| Main mod (`-p hachimi`) | `cargo xcheck` | `cargo acheck` | Release compiler check |
+| Main mod (`-p hachimi`) | `cargo xbuild` | `cargo abuild` | Release build |
+| Main mod (`-p hachimi`) | `cargo xclippy` | `cargo aclippy` | Clippy (`-D warnings`) |
+| Main mod (`-p hachimi`) | `cargo xtest` | `cargo atest` | Compile unit tests (`--no-run`) |
+| Full workspace (`--workspace`) | `cargo xwcheck` | `cargo awcheck` | Release check (main + plugins) |
+| Full workspace (`--workspace`) | `cargo xwbuild` | `cargo awbuild` | Release build (main + plugins) |
+| Full workspace (`--workspace`) | `cargo xwclippy` | `cargo awclippy` | Release Clippy (`-D warnings`) |
+| Plugins only | `cargo xpcheck` | `cargo apcheck` | Release check (first-party plugins) |
+| Plugins only | `cargo xpbuild` | `cargo apbuild` | Release build (first-party plugins) |
+| Plugins only | `cargo xpclippy` | `cargo apclippy` | Release Clippy (`-D warnings`) |

@@ -47,7 +47,9 @@ Proyek ini memodifikasi perilaku runtime game dan melanggar Ketentuan Layanan (T
 - **Pembaruan Lokalisasi Otomatis:** Pembaru terintegrasi mengunduh dan memuat ulang paket terjemahan terbaru langsung saat game berjalan.
 - **Peningkatan Grafis:** Fitur optimisasi perangkat termasuk membuka kunci target frame rate (unlock FPS) dan penskalaan resolusi.
 - **Lintas Platform:** Dukungan native untuk Windows (proxy DLL DirectX 11) dan Android (inline hook Dobby).
-- **Integrasi Desktop Windows:** Discord Rich Presence, kontrol media Windows Media Transport (SMTC) dengan thumbnail sampul live, dan pelaporan kemajuan di taskbar.
+- **Integrasi Desktop Windows:** Discord Rich Presence dan pelaporan progres taskbar.
+- **API Plugin Ekstensibel (v4):** Muat plugin native untuk fitur opsional. Plugin pihak pertama dikelola di repositori ini sebagai crate workspace Cargo terpisah dan dirilis secara terpisah:
+  - `hachimi-freecam` — Free Camera & override kamera Live/Race
 
 ## Instalasi
 

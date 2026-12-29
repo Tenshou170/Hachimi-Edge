@@ -5,7 +5,7 @@ Hachimi Edge 是一个使用 Rust 编写的跨平台游戏增强与翻译模组�
 > **仅支持特定目标平台：** 不支持 Linux 或 Windows GNU/MinGW 目标。若尝试使用这些目标，`build.rs` 会立即报错并提示正确的构建命令。
 
 > [!NOTE]
-> 完整的发布流水线——包括 Windows 安装器与 Cellar 构建——位于 [`.github/workflows/test_build.yml`](../.github/workflows/test_build.yml)，这是官方构建产物生成方式的权威参考。
+> 完整的发布流水线——包括 Windows 安装器与 Cellar 构建——位于 [`.github/workflows/create_release.yml`](../.github/workflows/create_release.yml)，这是官方构建产物生成方式的权威参考。
 
 ---
 
@@ -130,19 +130,36 @@ RELEASE=1 ./tools/android/build.sh
 RELEASE=1 CARGOARGS="--features some_feature" ./tools/windows/build.sh
 ```
 
+### 第一方插件（工作区 crate）
+
+```bash
+# Windows (x64 MSVC via cargo-xwin)
+cargo xpbuild
+
+# Android (ARM64)
+cargo apbuild
+# or via cargo-ndk (CI)
+cargo ndk -t arm64-v8a -o build/plugins-android build --release \
+  -p hachimi-freecam
+```
+
+插件导出 `hachimi_init_v3` 并使用 Plugin API v4。
+
 ---
 
 ## 5. Cargo 别名参考
 
 定义于 `.cargo/config.toml`。`check`、`clippy` 与 `test` 别名与 CI 中的命令逐字一致（包括 `-D warnings`），因此本地运行结果与 CI 完全相同。生成发布产物请使用上述构建脚本，而非构建别名。
 
-| 别名 | 说明 |
-|---|---|
-| `cargo xcheck` | Windows MSVC 目标编译器检查（release 模式） |
-| `cargo xbuild` | 通过 `cargo-xwin` 构建 Windows MSVC（release 模式） |
-| `cargo xclippy` | Windows MSVC 目标 Clippy 检查（`-D warnings`） |
-| `cargo xtest` | 编译 Windows MSVC 目标的测试（`--no-run`） |
-| `cargo acheck` | Android ARM64 目标编译器检查（release 模式） |
-| `cargo abuild` | 构建 Android ARM64（release 模式） |
-| `cargo aclippy` | Android ARM64 目标 Clippy 检查（`-D warnings`） |
-| `cargo atest` | 编译 Android ARM64 目标的测试（`--no-run`） |
+| Scope | Windows (`cargo-xwin`) | Android (`aarch64-linux-android`) | Description |
+|---|---|---|---|
+| Main mod (`-p hachimi`) | `cargo xcheck` | `cargo acheck` | Release compiler check |
+| Main mod (`-p hachimi`) | `cargo xbuild` | `cargo abuild` | Release build |
+| Main mod (`-p hachimi`) | `cargo xclippy` | `cargo aclippy` | Clippy (`-D warnings`) |
+| Main mod (`-p hachimi`) | `cargo xtest` | `cargo atest` | Compile unit tests (`--no-run`) |
+| Full workspace (`--workspace`) | `cargo xwcheck` | `cargo awcheck` | Release check (main + plugins) |
+| Full workspace (`--workspace`) | `cargo xwbuild` | `cargo awbuild` | Release build (main + plugins) |
+| Full workspace (`--workspace`) | `cargo xwclippy` | `cargo awclippy` | Release Clippy (`-D warnings`) |
+| Plugins only | `cargo xpcheck` | `cargo apcheck` | Release check (first-party plugins) |
+| Plugins only | `cargo xpbuild` | `cargo apbuild` | Release build (first-party plugins) |
+| Plugins only | `cargo xpclippy` | `cargo apclippy` | Release Clippy (`-D warnings`) |

@@ -47,7 +47,9 @@ Este proyecto modifica el comportamiento del juego en tiempo de ejecución y vio
 - **Actualizaciones automáticas de localización:** El actualizador integrado descarga y recarga los paquetes de traducción actualizados directamente durante la ejecución del juego.
 - **Mejoras gráficas:** Funciones de optimización del dispositivo, incluido el desbloqueo de la tasa de fotogramas (FPS unlock) y el escalado de resolución.
 - **Multiplataforma:** Soporte nativo para Windows (DLL proxy de DirectX 11) y Android (hooks en línea Dobby).
-- **Integraciones de escritorio de Windows:** Discord Rich Presence, controles multimedia de Windows Media Transport (SMTC) con miniaturas de portadas en directo e informe de progreso en la barra de tareas.
+- **Integraciones de escritorio de Windows:** Discord Rich Presence e informes de progreso en la barra de tareas.
+- **API de plugins extensible (v4):** Carga plugins nativos para funciones opcionales. Los plugins oficiales se mantienen en este repositorio como crates independientes del workspace de Cargo y se publican en su propia sección de lanzamientos:
+  - `hachimi-freecam` — Cámara libre y ajustes de cámara para conciertos y carreras
 
 ## Instalación
 

@@ -5,7 +5,7 @@ O Hachimi Edge é um mod de aprimoramento e tradução de jogos multiplataforma 
 > **Apenas destinos suportados:** Os destinos Linux e Windows GNU/MinGW não são suportados. O `build.rs` falhará imediatamente para esses destinos com uma mensagem clara apontando para os comandos corretos.
 
 > [!NOTE]
-> O pipeline completo de lançamento — incluindo o instalador do Windows e as compilações do Cellar — está em [`.github/workflows/test_build.yml`](../.github/workflows/test_build.yml), a referência oficial de como os artefatos oficiais são produzidos.
+> O pipeline completo de lançamento — incluindo o instalador do Windows e as compilações do Cellar — está em [`.github/workflows/create_release.yml`](../.github/workflows/create_release.yml), a referência oficial de como os artefatos oficiais são produzidos.
 
 ---
 
@@ -130,19 +130,36 @@ Ambos os scripts de compilação repassam argumentos adicionais ao cargo via `CA
 RELEASE=1 CARGOARGS="--features some_feature" ./tools/windows/build.sh
 ```
 
+### Plugins oficiais (crates do workspace)
+
+```bash
+# Windows (x64 MSVC via cargo-xwin)
+cargo xpbuild
+
+# Android (ARM64)
+cargo apbuild
+# or via cargo-ndk (CI)
+cargo ndk -t arm64-v8a -o build/plugins-android build --release \
+  -p hachimi-freecam
+```
+
+Os plugins exportam `hachimi_init_v3` e visam a Plugin API v4.
+
 ---
 
 ## 5. Referência de aliases do Cargo
 
 Definidos em `.cargo/config.toml`. Os aliases de `check`, `clippy` e `test` espelham os comandos do CI byte a byte, incluindo `-D warnings`, então uma execução local reproduz o CI exatamente. Para produzir artefatos de lançamento, use os scripts de compilação acima em vez dos aliases de build.
 
-| Alias | Descrição |
-|---|---|
-| `cargo xcheck` | Verificação do compilador para o destino Windows MSVC (perfil release) |
-| `cargo xbuild` | Compilação para Windows MSVC via `cargo-xwin` (perfil release) |
-| `cargo xclippy` | Lint Clippy para o destino Windows MSVC (`-D warnings`) |
-| `cargo xtest` | Compilação dos testes para o destino Windows MSVC (`--no-run`) |
-| `cargo acheck` | Verificação do compilador para o destino Android ARM64 (perfil release) |
-| `cargo abuild` | Compilação para Android ARM64 (perfil release) |
-| `cargo aclippy` | Lint Clippy para o destino Android ARM64 (`-D warnings`) |
-| `cargo atest` | Compilação dos testes para o destino Android ARM64 (`--no-run`) |
+| Scope | Windows (`cargo-xwin`) | Android (`aarch64-linux-android`) | Description |
+|---|---|---|---|
+| Main mod (`-p hachimi`) | `cargo xcheck` | `cargo acheck` | Release compiler check |
+| Main mod (`-p hachimi`) | `cargo xbuild` | `cargo abuild` | Release build |
+| Main mod (`-p hachimi`) | `cargo xclippy` | `cargo aclippy` | Clippy (`-D warnings`) |
+| Main mod (`-p hachimi`) | `cargo xtest` | `cargo atest` | Compile unit tests (`--no-run`) |
+| Full workspace (`--workspace`) | `cargo xwcheck` | `cargo awcheck` | Release check (main + plugins) |
+| Full workspace (`--workspace`) | `cargo xwbuild` | `cargo awbuild` | Release build (main + plugins) |
+| Full workspace (`--workspace`) | `cargo xwclippy` | `cargo awclippy` | Release Clippy (`-D warnings`) |
+| Plugins only | `cargo xpcheck` | `cargo apcheck` | Release check (first-party plugins) |
+| Plugins only | `cargo xpbuild` | `cargo apbuild` | Release build (first-party plugins) |
+| Plugins only | `cargo xpclippy` | `cargo apclippy` | Release Clippy (`-D warnings`) |
