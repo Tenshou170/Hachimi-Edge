@@ -1,4 +1,4 @@
-hachimi: "Hachimi Edge"
+hachimi: "MateChimi"
 
 windows: 
   menu_open_key: "右方向键"
@@ -163,7 +163,7 @@ first_time_setup:
 
 about: 
   title: "关于"
-  copyright: "© 2024-%{year} LeadRDRK、kairusds 及贡献者"
+  copyright: "© %{year} Tenshou170 及贡献者\n原作 © 2024 LeadRDRK\nEdge © 2025 kairusds 及贡献者"
   view_license: "查看许可证"
   open_website: "打开网站"
   view_source_code: "查看源代码"
@@ -413,7 +413,7 @@ update_prompt_dialog:
     发现新的 Hachimi 更新 (%{version})，是否立即安装？
     安装完成后游戏将自动重启。
   android_content: |
-    检测到 Hachimi Edge 的新版本 (%{version})。
+    检测到 MateChimi 的新版本 (%{version})。
 
     是否要打开 HachiDroid 以开始更新？
 

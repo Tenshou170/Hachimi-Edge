@@ -1,4 +1,4 @@
-hachimi: "Hachimi Edge"
+hachimi: "MateChimi"
 
 windows: 
   menu_open_key: "Panah kanan"
@@ -163,7 +163,7 @@ first_time_setup:
 
 about: 
   title: "Tentang"
-  copyright: "© 2024-%{year} LeadRDRK, kairusds dan kontributor"
+  copyright: "© %{year} Tenshou170 dan kontributor\nAsli © 2024 LeadRDRK\nEdge © 2025 kairusds dan kontributor"
   view_license: "Lihat lisensi"
   open_website: "Buka situs web"
   view_source_code: "Lihat kode sumber"
@@ -402,9 +402,9 @@ update_prompt_dialog:
     A new Hachimi update is available (%{version}). Do you want to install it?
     The game will be restarted in order to apply the update.
   android_content: |
-    Update Hachimi Edge baru tersedia (%{version}). Apakah Anda ingin menginstalnya?
+    Update MateChimi baru tersedia (%{version}). Apakah Anda ingin menginstalnya?
     Ketuk "Ya" untuk membuka HachiDroid dan re-patch game Anda.
-    (Tidak perlu download ulang full game atau APK, Anda hanya perlu patch lagi seperti biasanya karena HachiDroid selalu mendownload versi Hachimi Edge terbaru.)
+    (Tidak perlu download ulang full game atau APK, Anda hanya perlu patch lagi seperti biasanya karena HachiDroid selalu mendownload versi MateChimi terbaru.)
 
 
 updating_dialog: 

@@ -1,6 +1,9 @@
-# Hachimi Edge 構建指南
+# MateChimi 構建指南
 
-Hachimi Edge 是一個使用 Rust 編寫的跨平台遊戲增強與翻譯模組，支援 Windows (x64 MSVC) 和 Android (ARM64)。本指南涵蓋工具鏈、環境配置以及產生可用構建產物所需的全部命令。
+> [!NOTE]
+> **更名公告：** 本專案原名 **Hachimi Edge**（源自上游 `kairusds/Hachimi-Edge` 的分支）。為體現 Material Design 3 介面重做並與上游區分，現更名為 **MateChimi**。為保持相容性，crate 與二進位檔案名稱（`hachimi`、`hachimi.dll`、`libmain.so`）維持不變。
+
+MateChimi 是一個使用 Rust 編寫的跨平台遊戲增強與翻譯模組，支援 Windows (x64 MSVC) 和 Android (ARM64)。本指南涵蓋工具鏈、環境配置以及產生可用構建產物所需的全部命令。
 
 > **僅支援特定目標平台：** 不支援 Linux 或 Windows GNU/MinGW 目標。若嘗試使用這些目標，`build.rs` 會立即報錯並提示正確的構建命令。
 
@@ -12,7 +15,7 @@ Hachimi Edge 是一個使用 Rust 編寫的跨平台遊戲增強與翻譯模組�
 ## 1. 取得原始碼
 
 ```bash
-git clone https://github.com/Tenshou170/Hachimi-Edge.git
+git clone https://github.com/Tenshou170/MateChimi.git
 cd Hachimi-Edge
 ```
 

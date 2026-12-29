@@ -1868,7 +1868,7 @@ impl Gui {
 
                                 ui.horizontal(|ui| {
                                     ui.add(egui::Label::new(
-                                        egui::RichText::new("Hachimi Edge")
+                                        egui::RichText::new("MateChimi")
                                             .size(13.5 * scale)
                                             .strong()
                                             .color(get_global_color("onSurface")),
@@ -1973,7 +1973,7 @@ impl Gui {
                             ui.spacing_mut().item_spacing.y = 3.0 * scale;
 
                             ui.add(egui::Label::new(
-                                egui::RichText::new("Hachimi Edge")
+                                egui::RichText::new("MateChimi")
                                     .size(15.0 * scale)
                                     .strong()
                                     .color(get_global_color("onSurface")),

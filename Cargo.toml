@@ -7,7 +7,7 @@ resolver = "2"
 
 [package]
 name = "hachimi"
-version = "0.34.1"
+version = "0.35.0"
 edition = "2021"
 
 [lib]
@@ -129,7 +129,7 @@ tauri-winres = "0.1"
 cc = "1.1"
 
 [package.metadata.tauri-winres]
-ProductName = "Hachimi Edge"
+ProductName = "MateChimi"
 FileDescription = "Game enhancement and translation mod"
 
 [patch.crates-io]

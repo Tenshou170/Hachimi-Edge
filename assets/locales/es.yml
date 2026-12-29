@@ -1,4 +1,4 @@
-hachimi: "Hachimi Edge"
+hachimi: "MateChimi"
 
 windows: 
   menu_open_key: "Flecha Derecha"
@@ -165,7 +165,7 @@ first_time_setup:
 
 about: 
   title: "Acerca de"
-  copyright: "© 2024-%{year} LeadRDRK, kairusds y contribuidores"
+  copyright: "© %{year} Tenshou170 y contribuidores\nOriginal © 2024 LeadRDRK\nEdge © 2025 kairusds y contribuidores"
   view_license: "Ver licencia"
   open_website: "Abrir sitio web"
   view_source_code: "Ver código fuente"
@@ -405,9 +405,9 @@ update_prompt_dialog:
     ¿Quieres instalarla ahora? El juego será reiniciado para así poder
     aplicar la actualización.
   android_content: |
-    Se ha encontrado una nueva actualización de Hachimi Edge (%{version}).\n¿Quieres instalarla ahora?
+    Se ha encontrado una nueva actualización de MateChimi (%{version}).\n¿Quieres instalarla ahora?
     Pulsa "Sí" para abrir HachiDroid para volver a parchear el juego.
-    (No es necesario volver a descargar el juego o los APK, solo parchea el juego nuevamente como normalmente lo harías. HachiDroid siempre descargará la nueva versión de Hachimi Edge.)
+    (No es necesario volver a descargar el juego o los APK, solo parchea el juego nuevamente como normalmente lo harías. HachiDroid siempre descargará la nueva versión de MateChimi.)
 
 
 updating_dialog: 

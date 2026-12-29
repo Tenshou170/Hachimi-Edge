@@ -1,15 +1,14 @@
 <div align="center">
-  <img src="../assets/icon.png" width="128" height="128" alt="Hachimi Edge Logo">
-  <h1>Hachimi Edge</h1>
+  <img src="../assets/icon.png" width="128" height="128" alt="MateChimi Logo">
+  <h1>MateChimi</h1>
   <p><b>Mod de aprimoramento e tradução para UM:PD</b></p>
 
   <p><a href="../README.md">English</a> | <a href="README-es.md">Español</a> | <a href="README-fil.md">Filipino</a> | <a href="README-id.md">Bahasa Indonesia</a> | <a href="README-ja.md">日本語</a> | <a href="README-ko.md">한국어</a> | Português (Brasil) | <a href="README-ru.md">Русский</a> | <a href="README-vi.md">Tiếng Việt</a> | <a href="README-zh_cn.md">简体中文</a> | <a href="README-zh_tw.md">繁體中文</a></p>
 
   <p>
-    <a href="https://github.com/Tenshou170/Hachimi-Edge/actions"><img src="https://img.shields.io/github/actions/workflow/status/Tenshou170/Hachimi-Edge/test_build.yml?branch=main&label=Build&style=for-the-badge" alt="Build Status"></a> <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Android-blue?style=for-the-badge" alt="Target Platforms">
+    <a href="https://github.com/Tenshou170/MateChimi/actions"><img src="https://img.shields.io/github/actions/workflow/status/Tenshou170/MateChimi/test_build.yml?branch=main&label=Build&style=for-the-badge" alt="Build Status"></a> <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Android-blue?style=for-the-badge" alt="Target Platforms"> <img src="https://img.shields.io/badge/UI-Material%203-6750A4?style=for-the-badge" alt="Material Design 3">
   </p>
   <p>
-    <a href="https://discord.gg/YjBgmuqqYr"><img src="https://dcbadge.limes.pink/api/server/https://discord.gg/YjBgmuqqYr" alt="Discord Server"></a>
     <a href="../LICENSE"><img src="https://img.shields.io/badge/License-GPL%203.0-blue.svg?style=flat-square" alt="License"></a>
   </p>
 </div>
@@ -17,6 +16,9 @@
 <div align="center">
   <img height="400" src="../assets/Screenshot.png">
 </div>
+
+> [!NOTE]
+> **Aviso de rebrand:** Este projeto era anteriormente conhecido como **Hachimi Edge** (um fork de `kairusds/Hachimi-Edge`). Ele foi renomeado para **MateChimi** para refletir o redesign em Material Design 3 e evitar confusão com o projeto upstream. Os nomes de crate e binários (`hachimi`, `hachimi.dll`, `libmain.so`) permanecem inalterados por compatibilidade.
 
 ## ⚠️ Diretrizes de Compartilhamento e Redistribuição
 
@@ -61,11 +63,11 @@ As instruções detalhadas de compilação e configuração do ambiente estão e
 
 ## Aviso de uso de IA / LLM
 
-Partes do Hachimi Edge — incluindo código, documentação e conteúdo de traduções — foram escritas ou refinadas com a ajuda de grandes modelos de linguagem (LLMs) e outras ferramentas de IA. Tudo o que conta com auxílio de IA é revisado antes de ser incluído, mas ainda pode conter imprecisões, erros de tradução ou comportamentos não intencionais. Use por sua conta e risco; nenhuma garantia de correção é fornecida para conteúdo gerado por IA.
+Partes do MateChimi — incluindo código, documentação e conteúdo de traduções — foram escritas ou refinadas com a ajuda de grandes modelos de linguagem (LLMs) e outras ferramentas de IA. Tudo o que conta com auxílio de IA é revisado antes de ser incluído, mas ainda pode conter imprecisões, erros de tradução ou comportamentos não intencionais. Use por sua conta e risco; nenhuma garantia de correção é fornecida para conteúdo gerado por IA.
 
 ## Créditos e referências
 
-O Hachimi Edge incorpora conceitos e técnicas estabelecidos pelos seguintes projetos de código aberto:
+O MateChimi incorpora conceitos e técnicas estabelecidos pelos seguintes projetos de código aberto:
 
 - [Trainers' Legend G](https://github.com/MinamiChiwa/Trainers-Legend-G)
 - [umamusume-localify-android](https://github.com/Kimjio/umamusume-localify-android)

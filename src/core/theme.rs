@@ -1,4 +1,4 @@
-//! MD3 tonal palette generation and theme loading for Hachimi-Edge.
+//! MD3 tonal palette generation and theme loading for MateChimi.
 //!
 //! Converts a seed `egui::Color32` into a full Material Design 3 tonal palette,
 //! serialises it to the MaterialThemeFile JSON format, and loads it into the

@@ -1,4 +1,4 @@
-hachimi: "Hachimi Edge"
+hachimi: "MateChimi"
 
 windows:
   menu_open_key: "Right arrow"
@@ -140,7 +140,7 @@ notification:
 first_time_setup:
   title: "First Time Setup"
   welcome_heading: "Welcome"
-  welcome_content: "Hachimi Edge has been installed! This wizard will guide you through the initial setup process. If you're not interested in using the translation features, you may skip this by closing the dialog.\n\nDISCLAIMER: Hachimi (and its successor Hachimi Edge) is a community-driven project. All translations are provided by various community contributors. It is neither developed nor endorsed by Cygames, Inc., and violates the game's Terms of Service. By continuing, you accept that you will be using it at your own risk."
+  welcome_content: "MateChimi has been installed! This wizard will guide you through the initial setup process. If you're not interested in using the translation features, you may skip this by closing the dialog.\n\nDISCLAIMER: Hachimi (and its successor MateChimi) is a community-driven project. All translations are provided by various community contributors. It is neither developed nor endorsed by Cygames, Inc., and violates the game's Terms of Service. By continuing, you accept that you will be using it at your own risk."
   translation_repo_heading: "Translation repo"
   select_translation_repo: "Select a translation repo:"
   no_compatible_repo: "No translation repos are compatible with this game version."
@@ -157,7 +157,7 @@ first_time_setup:
 
 about:
   title: "About"
-  copyright: "© 2024-%{year} LeadRDRK, kairusds and contributors"
+  copyright: "© %{year} Tenshou170 and contributors\nOriginal © 2024 LeadRDRK\nEdge © 2025 kairusds and contributors"
   view_license: "View License"
   open_website: "Open website"
   view_source_code: "View source code"
@@ -406,12 +406,12 @@ tl_update_dialog:
 
 update_prompt_dialog:
   title: "New update available"
-  content: "A new Hachimi Edge update is available (%{version}). Do you want to install it?\nThe game will be restarted in order to apply the update.\n"
+  content: "A new MateChimi update is available (%{version}). Do you want to install it?\nThe game will be restarted in order to apply the update.\n"
   android_content: |
-    A new Hachimi Edge update is available (%{version}). Do you want to install it?
+    A new MateChimi update is available (%{version}). Do you want to install it?
 
     Tap "Yes" to open HachiDroid and re-patch your current game.
-    (No full game or APK re-download required, you only need to patch again like you normally would as HachiDroid always downloads the latest Hachimi Edge version. If HachiDroid is not installed, UmaPatcher Edge opens instead.)
+    (No full game or APK re-download required, you only need to patch again like you normally would as HachiDroid always downloads the latest MateChimi version. If HachiDroid is not installed, UmaPatcher Edge opens instead.)
 
 updating_dialog:
   title: "Updating"

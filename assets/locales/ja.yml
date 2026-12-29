@@ -1,4 +1,4 @@
-hachimi: "Hachimi Edge"
+hachimi: "MateChimi"
 
 windows:
   menu_open_key: "右方向キー"
@@ -140,7 +140,7 @@ notification:
 first_time_setup:
   title: "初回セットアップ"
   welcome_heading: "ようこそ"
-  welcome_content: "Hachimi Edge がインストールされました！このウィザードで初期設定を行います。翻訳機能を使わない場合は、ダイアログを閉じるだけでスキップできます。\n\n免責事項: Hachimi（およびその後継である Hachimi Edge）はコミュニティ主導のプロジェクトです。すべての翻訳はコミュニティの貢献者によって提供されています。Cygames, Inc. の開発・公認作品ではなく、ゲームの利用規約に違反します。続行することで、自己の責任において使用することに同意したものとみなされます。"
+  welcome_content: "MateChimi がインストールされました！このウィザードで初期設定を行います。翻訳機能を使わない場合は、ダイアログを閉じるだけでスキップできます。\n\n免責事項: Hachimi（およびその後継である MateChimi）はコミュニティ主導のプロジェクトです。すべての翻訳はコミュニティの貢献者によって提供されています。Cygames, Inc. の開発・公認作品ではなく、ゲームの利用規約に違反します。続行することで、自己の責任において使用することに同意したものとみなされます。"
   translation_repo_heading: "翻訳リポジトリ"
   select_translation_repo: "翻訳リポジトリを選択："
   no_compatible_repo: "このゲームバージョンに対応した翻訳リポジトリはありません。"
@@ -157,7 +157,7 @@ first_time_setup:
 
 about:
   title: "情報"
-  copyright: "© 2024-%{year} LeadRDRK, kairusds and contributors"
+  copyright: "© %{year} Tenshou170 and contributors\nOriginal © 2024 LeadRDRK\nEdge © 2025 kairusds and contributors"
   view_license: "ライセンスを表示"
   open_website: "公式サイトを開く"
   view_source_code: "ソースコードを表示"
@@ -404,13 +404,13 @@ tl_update_dialog:
 
 update_prompt_dialog:
   title: "新しいアップデートがあります"
-  content: "新しい Hachimi Edge のアップデートがあります (%{version})。インストールしますか？\nアップデートを適用するため、ゲームが再起動されます。\n"
+  content: "新しい MateChimi のアップデートがあります (%{version})。インストールしますか？\nアップデートを適用するため、ゲームが再起動されます。\n"
   android_content: |
-    新しい Hachimi Edge のアップデートがあります (%{version})。インストールしますか？
+    新しい MateChimi のアップデートがあります (%{version})。インストールしますか？
 
     「はい」をタップすると HachiDroid が開き、現在のゲームに再パッチします。
     （ゲーム本体や APK の再ダウンロードは不要です。HachiDroid は常に最新の
-    Hachimi Edge をダウンロードするため、普段どおりに再パッチするだけです。）
+    MateChimi をダウンロードするため、普段どおりに再パッチするだけです。）
 
 updating_dialog:
   title: "アップデート中"

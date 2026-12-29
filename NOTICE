@@ -1,0 +1,29 @@
+MateChimi
+Copyright (C) 2026 Tenshou170 and contributors
+
+MateChimi is free software licensed under the GNU General Public License v3.0
+(see LICENSE for the full license text).
+
+Upstream & Fork Attributions
+----------------------------
+
+This project incorporates code, fixes, and design work from the original
+Hachimi project and several community Hachimi-Edge forks:
+
+- Original Hachimi
+  Copyright (C) 2024 LeadRDRK
+  https://github.com/Hachimi-Hachimi/Hachimi
+
+- Hachimi-Edge (kairusds)
+  Copyright (C) 2025 kairusds and contributors
+  https://github.com/kairusds/Hachimi-Edge
+
+- Hachimi-Edge (Mario0051)
+  Reference implementations and ported features (e.g. keybind handling,
+  Android keymap helpers)
+  https://github.com/Mario0051/Hachimi-Edge
+
+- Hachimi-Edge (Rekoiru)
+  Core translation engine improvements, TL repository updater enhancements,
+  addon/TL compatibility fixes, and game hook updates
+  https://github.com/Rekoiru/Hachimi-Edge

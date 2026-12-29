@@ -1,4 +1,4 @@
-hachimi: "Hachimi Edge"
+hachimi: "MateChimi"
 
 windows: 
   menu_open_key: "右方向鍵"
@@ -163,7 +163,7 @@ first_time_setup:
 
 about: 
   title: "關於"
-  copyright: "© 2024-%{year} LeadRDRK, kairusds 及貢獻者"
+  copyright: "© %{year} Tenshou170 及貢獻者\n原作 © 2024 LeadRDRK\nEdge © 2025 kairusds 及貢獻者"
   view_license: "查看許可證"
   open_website: "開啟網站"
   view_source_code: "查看原始碼"
@@ -413,9 +413,9 @@ update_prompt_dialog:
     目前有可用的 Hachimi 更新 (%{version})，是否要安裝？
     遊戲將重新啟動以套用更新內容。
   android_content: |
-    偵測到 Hachimi Edge 的新版本 (%{version})。是否更新？
+    偵測到 MateChimi 的新版本 (%{version})。是否更新？
     點擊「是」將跳轉至 HachiDroid，在其中重新為當前遊戲補丁以更新 Hachimi。
-    (無需重新下載完整遊戲檔案或 APK，重新為當前遊戲版本的 APK 補丁並安裝即可，HachiDroid 將自動下載最新版本的 Hachimi Edge。)
+    (無需重新下載完整遊戲檔案或 APK，重新為當前遊戲版本的 APK 補丁並安裝即可，HachiDroid 將自動下載最新版本的 MateChimi。)
 
 
 updating_dialog: 

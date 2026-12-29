@@ -82,8 +82,8 @@ fn main() {
     if target_os == "linux" {
         hard_compile_error(
             "========================================================================\n\
-             ERROR: Linux targets are not supported by Hachimi Edge.\n\
-             Hachimi Edge is an Android/Windows game hook and does not compile as a Linux build.\n\
+             ERROR: Linux targets are not supported by MateChimi.\n\
+             MateChimi is an Android/Windows game hook and does not compile as a Linux build.\n\
              \n\
              Supported check/build commands:\n\
                Windows check:  cargo xcheck\n\
@@ -97,7 +97,7 @@ fn main() {
     if target_os == "windows" && target_env == "gnu" {
         hard_compile_error(
             "========================================================================\n\
-             ERROR: Windows GNU/MinGW targets are not supported by Hachimi Edge.\n\
+             ERROR: Windows GNU/MinGW targets are not supported by MateChimi.\n\
              Use the Windows MSVC target (x86_64-pc-windows-msvc) instead.\n\
              \n\
              Supported Windows commands:\n\

@@ -1,15 +1,14 @@
 <div align="center">
-  <img src="../assets/icon.png" width="128" height="128" alt="Hachimi Edge Logo">
-  <h1>Hachimi Edge</h1>
+  <img src="../assets/icon.png" width="128" height="128" alt="MateChimi Logo">
+  <h1>MateChimi</h1>
   <p><b>UM:PD 게임 개선 및 번역 모드</b></p>
 
   <p><a href="../README.md">English</a> | <a href="README-es.md">Español</a> | <a href="README-fil.md">Filipino</a> | <a href="README-id.md">Bahasa Indonesia</a> | <a href="README-ja.md">日本語</a> | 한국어 | <a href="README-pt-br.md">Português (Brasil)</a> | <a href="README-ru.md">Русский</a> | <a href="README-vi.md">Tiếng Việt</a> | <a href="README-zh_cn.md">简体中文</a> | <a href="README-zh_tw.md">繁體中文</a></p>
 
   <p>
-    <a href="https://github.com/Tenshou170/Hachimi-Edge/actions"><img src="https://img.shields.io/github/actions/workflow/status/Tenshou170/Hachimi-Edge/test_build.yml?branch=main&label=Build&style=for-the-badge" alt="Build Status"></a> <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Android-blue?style=for-the-badge" alt="Target Platforms">
+    <a href="https://github.com/Tenshou170/MateChimi/actions"><img src="https://img.shields.io/github/actions/workflow/status/Tenshou170/MateChimi/test_build.yml?branch=main&label=Build&style=for-the-badge" alt="Build Status"></a> <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Android-blue?style=for-the-badge" alt="Target Platforms"> <img src="https://img.shields.io/badge/UI-Material%203-6750A4?style=for-the-badge" alt="Material Design 3">
   </p>
   <p>
-    <a href="https://discord.gg/YjBgmuqqYr"><img src="https://dcbadge.limes.pink/api/server/https://discord.gg/YjBgmuqqYr" alt="Discord Server"></a>
     <a href="../LICENSE"><img src="https://img.shields.io/badge/License-GPL%203.0-blue.svg?style=flat-square" alt="License"></a>
   </p>
 </div>
@@ -17,6 +16,9 @@
 <div align="center">
   <img height="400" src="../assets/Screenshot.png">
 </div>
+
+> [!NOTE]
+> **리브랜드 안내:** 이 프로젝트는 기존에 **Hachimi Edge**(`kairusds/Hachimi-Edge` 포크)로 알려져 있었습니다. Material Design 3 UI 개편을 반영하고 업스트림과의 혼동을 피하기 위해 **MateChimi**로 이름을 변경했습니다. 호환성을 위해 크레이트 및 바이너리 이름(`hachimi`, `hachimi.dll`, `libmain.so`)은 유지됩니다.
 
 ## ⚠️ 공유 및 재배포 가이드라인
 
@@ -61,11 +63,11 @@
 
 ## AI / LLM 사용 고지
 
-Hachimi Edge의 일부(코드, 문서, 번역 콘텐츠 포함)는 대규모 언어 모델(LLM) 및 기타 AI 도구의 도움을 받아 작성되거나 다듬어졌습니다. AI 지원 출력은 포함되기 전에 검토되지만 여전히 부정확성, 오역 또는 의도하지 않은 동작이 포함될 수 있습니다. 본인 판단에 따라 사용하시기 바랍니다. AI 생성 콘텐츠의 정확성에 대해 어떠한 보증도 제공하지 않습니다.
+MateChimi의 일부(코드, 문서, 번역 콘텐츠 포함)는 대규모 언어 모델(LLM) 및 기타 AI 도구의 도움을 받아 작성되거나 다듬어졌습니다. AI 지원 출력은 포함되기 전에 검토되지만 여전히 부정확성, 오역 또는 의도하지 않은 동작이 포함될 수 있습니다. 본인 판단에 따라 사용하시기 바랍니다. AI 생성 콘텐츠의 정확성에 대해 어떠한 보증도 제공하지 않습니다.
 
 ## 크레딧 및 참고 자료
 
-Hachimi Edge는 다음 오픈 소스 프로젝트에서 확립한 개념과 기술을 활용합니다:
+MateChimi는 다음 오픈 소스 프로젝트에서 확립한 개념과 기술을 활용합니다:
 
 - [Trainers' Legend G](https://github.com/MinamiChiwa/Trainers-Legend-G)
 - [umamusume-localify-android](https://github.com/Kimjio/umamusume-localify-android)

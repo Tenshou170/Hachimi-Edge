@@ -28,7 +28,7 @@ use super::{
     ipc, plurals, template, template_filters, tl_repo, utils, Error, Interceptor,
 };
 
-pub const REPO_PATH: &str = "Tenshou170/Hachimi-Edge";
+pub const REPO_PATH: &str = "Tenshou170/MateChimi";
 pub const GITHUB_API: &str = "https://api.github.com/repos";
 pub const WEBSITE_URL: &str = "https://hachimi.noccu.art";
 /// Deeplink into HachiDroid, the primary supported patcher app.

@@ -1,6 +1,9 @@
-# Hachimi Edge 빌드 가이드
+# MateChimi 빌드 가이드
 
-Hachimi Edge는 Rust로 작성된 크로스 플랫폼 게임 개선 및 번역 모드로, Windows(x64 MSVC)와 Android(ARM64)를 지원합니다. 이 가이드는 툴체인, 환경 설정, 동작하는 아티팩트를 만드는 데 필요한 모든 명령을 다룹니다.
+> [!NOTE]
+> **리브랜드 안내:** 이 프로젝트는 기존에 **Hachimi Edge**(`kairusds/Hachimi-Edge` 포크)로 알려져 있었습니다. Material Design 3 UI 개편을 반영하고 업스트림과의 혼동을 피하기 위해 **MateChimi**로 이름을 변경했습니다. 호환성을 위해 크레이트 및 바이너리 이름(`hachimi`, `hachimi.dll`, `libmain.so`)은 유지됩니다.
+
+MateChimi는 Rust로 작성된 크로스 플랫폼 게임 개선 및 번역 모드로, Windows(x64 MSVC)와 Android(ARM64)를 지원합니다. 이 가이드는 툴체인, 환경 설정, 동작하는 아티팩트를 만드는 데 필요한 모든 명령을 다룹니다.
 
 > **지원 대상 한정:** Linux 및 Windows GNU/MinGW 대상은 지원되지 않습니다. 이 대상들을 사용하려 하면 `build.rs`가 올바른 명령을 알려주는 명확한 오류 메시지와 함께 즉시 실패합니다.
 
@@ -12,7 +15,7 @@ Hachimi Edge는 Rust로 작성된 크로스 플랫폼 게임 개선 및 번역 �
 ## 1. 소스 가져오기
 
 ```bash
-git clone https://github.com/Tenshou170/Hachimi-Edge.git
+git clone https://github.com/Tenshou170/MateChimi.git
 cd Hachimi-Edge
 ```
 

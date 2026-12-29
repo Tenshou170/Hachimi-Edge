@@ -1,4 +1,4 @@
-hachimi: "Hachimi Edge"
+hachimi: "MateChimi"
 
 windows: 
   menu_open_key: "Kanang arrow"
@@ -166,7 +166,7 @@ first_time_setup:
 
 about: 
   title: "Tungkol"
-  copyright: "© 2024-%{year} LeadRDRK, kairusds at mga kontribyutor"
+  copyright: "© %{year} Tenshou170 at mga kontribyutor\nOrihinal © 2024 LeadRDRK\nEdge © 2025 kairusds at mga kontribyutor"
   view_license: "Tignan ang lisensya"
   open_website: "Buksan ang website"
   view_source_code: "Tignan ang source code"
@@ -412,7 +412,7 @@ update_prompt_dialog:
   android_content: |
     May bagong update na available para sa Hachimi (%{version}). Gusto mo ba ito i-install?
     Pindutin ang "Oo" para buksan ang HachiDroid at i-patch muli ang laro.
-    (Hindi kailangang i-download muli ang laro o APK, kailangan mo lang mag-patch muli tulad ng dati mong ginamit na method dahil palaging dina-download ng HachiDroid ang pinakabagong version ng Hachimi Edge.)
+    (Hindi kailangang i-download muli ang laro o APK, kailangan mo lang mag-patch muli tulad ng dati mong ginamit na method dahil palaging dina-download ng HachiDroid ang pinakabagong version ng MateChimi.)
 
 
 updating_dialog: 

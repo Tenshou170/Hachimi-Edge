@@ -7,12 +7,12 @@
 
 #[cfg(target_os = "linux")]
 compile_error!(
-    "Linux targets are not supported by Hachimi Edge. Use `cargo xcheck`/`cargo xbuild` for Windows MSVC via cargo-xwin, or `cargo acheck`/`cargo abuild` for Android."
+    "Linux targets are not supported by MateChimi. Use `cargo xcheck`/`cargo xbuild` for Windows MSVC via cargo-xwin, or `cargo acheck`/`cargo abuild` for Android."
 );
 
 #[cfg(all(target_os = "windows", target_env = "gnu"))]
 compile_error!(
-    "Windows GNU/MinGW targets are not supported by Hachimi Edge. Use `cargo xcheck`/`cargo xbuild` for the Windows MSVC target."
+    "Windows GNU/MinGW targets are not supported by MateChimi. Use `cargo xcheck`/`cargo xbuild` for the Windows MSVC target."
 );
 
 #[macro_use]

@@ -90,6 +90,18 @@ impl AppWindow for LicenseWindow {
                         });
                     });
 
+                    ui.add_space(4.0);
+                    ui.collapsing("Upstream & Fork Attributions (NOTICE)", |ui| {
+                        license_frame.show(ui, |ui| {
+                            ui.add(
+                                egui::TextEdit::multiline(&mut include_str!("../../../../NOTICE"))
+                                    .font(egui::TextStyle::Monospace)
+                                    .desired_rows(10)
+                                    .interactive(false),
+                            );
+                        });
+                    });
+
                     ui.add_space(12.0);
                     heading(ui, "Font Licenses");
                     ui.add(egui::Label::new(

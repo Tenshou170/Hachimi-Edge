@@ -1,0 +1,74 @@
+name: Bug Report
+description: Report a crash, freeze, UI issue, or regression in MateChimi or a first-party plugin
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please include `hachimi.log` (and `Player.log` on Windows or `Tombstone.log` on Android if crashing).
+        When referencing the game publicly, please use **UM:PD** instead of the full game name.
+
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Main mod (MateChimi core)
+        - First-party plugin (hachimi-freecam)
+        - GUI / Theme Engine (Material Design 3)
+        - Translation Engine / TL Updater
+        - Race Director HUD / Telemetry
+        - Live Vocals Swap
+        - Build / CI
+    validations:
+      required: true
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform & Client
+      options:
+        - Windows (JP - DMM)
+        - Windows (JP - Steam)
+        - Windows (Global - Steam)
+        - Windows (Taiwan)
+        - Android (JP)
+        - Android (Global)
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: MateChimi / Plugin Version
+      placeholder: "e.g. v0.34.1 (or commit hash) / hachimi-freecam v0.1.0"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected to happen.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Open ...
+        2. Click / enter ...
+        3. Observe crash / issue
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Screenshots
+      description: Attach or paste relevant excerpts from `hachimi.log`, `Player.log`, or `Tombstone.log`.
+      render: text

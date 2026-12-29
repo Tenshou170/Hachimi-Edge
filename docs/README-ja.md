@@ -1,15 +1,14 @@
 <div align="center">
-  <img src="../assets/icon.png" width="128" height="128" alt="Hachimi Edge Logo">
-  <h1>Hachimi Edge</h1>
+  <img src="../assets/icon.png" width="128" height="128" alt="MateChimi Logo">
+  <h1>MateChimi</h1>
   <p><b>UM:PD 向けのゲーム強化・翻訳Mod</b></p>
 
   <p><a href="../README.md">English</a> | <a href="README-es.md">Español</a> | <a href="README-fil.md">Filipino</a> | <a href="README-id.md">Bahasa Indonesia</a> | 日本語 | <a href="README-ko.md">한국어</a> | <a href="README-pt-br.md">Português (Brasil)</a> | <a href="README-ru.md">Русский</a> | <a href="README-vi.md">Tiếng Việt</a> | <a href="README-zh_cn.md">简体中文</a> | <a href="README-zh_tw.md">繁體中文</a></p>
 
   <p>
-    <a href="https://github.com/Tenshou170/Hachimi-Edge/actions"><img src="https://img.shields.io/github/actions/workflow/status/Tenshou170/Hachimi-Edge/test_build.yml?branch=main&label=Build&style=for-the-badge" alt="Build Status"></a> <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Android-blue?style=for-the-badge" alt="Target Platforms">
+    <a href="https://github.com/Tenshou170/MateChimi/actions"><img src="https://img.shields.io/github/actions/workflow/status/Tenshou170/MateChimi/test_build.yml?branch=main&label=Build&style=for-the-badge" alt="Build Status"></a> <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Android-blue?style=for-the-badge" alt="Target Platforms"> <img src="https://img.shields.io/badge/UI-Material%203-6750A4?style=for-the-badge" alt="Material Design 3">
   </p>
   <p>
-    <a href="https://discord.gg/YjBgmuqqYr"><img src="https://dcbadge.limes.pink/api/server/https://discord.gg/YjBgmuqqYr" alt="Discord Server"></a>
     <a href="../LICENSE"><img src="https://img.shields.io/badge/License-GPL%203.0-blue.svg?style=flat-square" alt="License"></a>
   </p>
 </div>
@@ -17,6 +16,9 @@
 <div align="center">
   <img height="400" src="../assets/Screenshot.png">
 </div>
+
+> [!NOTE]
+> **リブランドのお知らせ：** このプロジェクトは以前 **Hachimi Edge**（`kairusds/Hachimi-Edge` のフォーク）として知られていました。Material Design 3 UI の刷新を反映し、アップストリームとの混同を避けるため **MateChimi** に改名されました。互換性のため、クレート名およびバイナリ名（`hachimi`、`hachimi.dll`、`libmain.so`）は変更されていません。
 
 ## ⚠️ 共有・再配布ガイドライン
 
@@ -61,11 +63,11 @@
 
 ## AI / LLM 利用に関する声明
 
-Hachimi Edge の一部（コード、ドキュメント、翻訳コンテンツを含む）は、大規模言語モデル（LLM）やその他の AI ツールの支援を受けて作成・推敲されています。AI 支援の出力はすべて取り込み前にレビューされていますが、誤り、誤訳、意図しない動作が含まれる可能性が残っています。ご自身の判断でご利用ください。AI 生成コンテンツの正確性について一切保証いたしません。
+MateChimi の一部（コード、ドキュメント、翻訳コンテンツを含む）は、大規模言語モデル（LLM）やその他の AI ツールの支援を受けて作成・推敲されています。AI 支援の出力はすべて取り込み前にレビューされていますが、誤り、誤訳、意図しない動作が含まれる可能性が残っています。ご自身の判断でご利用ください。AI 生成コンテンツの正確性について一切保証いたしません。
 
 ## クレジット・参考文献
 
-Hachimi Edge は、以下のオープンソースプロジェクトで確立された概念や技術を取り入れています：
+MateChimi は、以下のオープンソースプロジェクトで確立された概念や技術を取り入れています：
 
 - [Trainers' Legend G](https://github.com/MinamiChiwa/Trainers-Legend-G)
 - [umamusume-localify-android](https://github.com/Kimjio/umamusume-localify-android)

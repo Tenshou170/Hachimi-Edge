@@ -1,6 +1,9 @@
-# Gabay sa Pagbu-build ng Hachimi Edge
+# Gabay sa Pagbu-build ng MateChimi
 
-Ang Hachimi Edge ay isang cross-platform na game enhancement at translation mod na nakasulat sa Rust, na sumusuporta sa Windows (x64 MSVC) at Android (ARM64). Saklaw ng gabay na ito ang toolchain, setup ng environment, at lahat ng kinakailangang command para makabuo ng mga gumaganang artifact.
+> [!NOTE]
+> **Paunawa ng rebrand:** Ang proyektong ito ay dating kilala bilang **Hachimi Edge** (isang fork ng upstream `kairusds/Hachimi-Edge`). Pinalitan ito ng pangalan bilang **MateChimi** upang ipakita ang Material Design 3 UI rework at maiwasan ang pagkalito sa upstream. Hindi nagbago ang pangalan ng crate at binary (`hachimi`, `hachimi.dll`, `libmain.so`) para sa compatibility.
+
+Ang MateChimi ay isang cross-platform na game enhancement at translation mod na nakasulat sa Rust, na sumusuporta sa Windows (x64 MSVC) at Android (ARM64). Saklaw ng gabay na ito ang toolchain, setup ng environment, at lahat ng kinakailangang command para makabuo ng mga gumaganang artifact.
 
 > **Mga suportadong target lang:** Hindi sinusuportahan ang mga Linux at Windows GNU/MinGW na target. Magha-hard fail agad ang `build.rs` sa mga target na iyon na may malinaw na mensaheng nagtuturo sa tamang mga command.
 
@@ -12,7 +15,7 @@ Ang Hachimi Edge ay isang cross-platform na game enhancement at translation mod 
 ## 1. Pagkuha ng Source
 
 ```bash
-git clone https://github.com/Tenshou170/Hachimi-Edge.git
+git clone https://github.com/Tenshou170/MateChimi.git
 cd Hachimi-Edge
 ```
 

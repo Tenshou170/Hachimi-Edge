@@ -1,4 +1,4 @@
-hachimi: "Hachimi Edge"
+hachimi: "MateChimi"
 
 windows: 
   menu_open_key: "Mũi tên phải"
@@ -159,7 +159,7 @@ first_time_setup:
 
 about: 
   title: "Giới thiệu"
-  copyright: "© 2024-%{year} LeadRDRK, kairusds and contributors"
+  copyright: "© %{year} Tenshou170 and contributors\nOriginal © 2024 LeadRDRK\nEdge © 2025 kairusds and contributors"
   view_license: "Xem bản quyền"
   open_website: "Mở trang web"
   view_source_code: "Xem mã nguồn"
@@ -404,9 +404,9 @@ update_prompt_dialog:
     Đã có phiên bản Hachimi mới (%{version}). Bạn có muốn cài đặt không?
     Game sẽ được khởi động lại để áp dụng bản cập nhật.
   android_content: |
-    Đã có bản cập nhật Hachimi Edge mới (%{version}). Bạn có muốn cài đặt không?
+    Đã có bản cập nhật MateChimi mới (%{version}). Bạn có muốn cài đặt không?
     Nhấn "Có" để mở HachiDroid và patch lại game hiện tại của bạn.
-    (Không cần tải lại toàn bộ game hay APK, bạn chỉ cần patch lại như bình thường vì HachiDroid luôn tự tải về phiên bản Hachimi Edge mới nhất.)
+    (Không cần tải lại toàn bộ game hay APK, bạn chỉ cần patch lại như bình thường vì HachiDroid luôn tự tải về phiên bản MateChimi mới nhất.)
 
 
 updating_dialog: 

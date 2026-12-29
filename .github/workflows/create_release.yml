@@ -345,7 +345,7 @@ jobs:
       - name: Upload main binaries to release
         uses: softprops/action-gh-release@v3
         with:
-          name: "Hachimi Edge ${{ env.RELEASE_VERSION }}"
+          name: "MateChimi ${{ env.RELEASE_VERSION }}"
           body_path: CHANGELOG.md
           fail_on_unmatched_files: true
           make_latest: "true"
@@ -405,7 +405,7 @@ jobs:
       - name: Create plugins release notes
         run: |
           cat <<EOF > PLUGINS_CHANGELOG.md
-          First-party Hachimi Edge plugins release (${{ env.PLUGIN_VERSION }}).
+          First-party MateChimi plugins release (${{ env.PLUGIN_VERSION }}).
 
           Included plugins:
           - \`hachimi-freecam\` (Free Camera & Live/Race camera overrides)
@@ -414,7 +414,7 @@ jobs:
       - name: Upload plugin binaries to separate release
         uses: softprops/action-gh-release@v3
         with:
-          name: "Hachimi Edge Plugins ${{ env.PLUGIN_VERSION }}"
+          name: "MateChimi Plugins ${{ env.PLUGIN_VERSION }}"
           body_path: PLUGINS_CHANGELOG.md
           fail_on_unmatched_files: true
           make_latest: "false"

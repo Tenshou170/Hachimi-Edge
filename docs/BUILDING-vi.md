@@ -1,6 +1,9 @@
-# Hướng dẫn biên dịch Hachimi Edge
+# Hướng dẫn biên dịch MateChimi
 
-Hachimi Edge là mod cải thiện và dịch thuật game đa nền tảng viết bằng Rust, hỗ trợ Windows (x64 MSVC) và Android (ARM64). Hướng dẫn này bao gồm bộ công cụ, thiết lập môi trường và mọi lệnh cần thiết để tạo ra các sản phẩm build hoạt động được.
+> [!NOTE]
+> **Thông báo đổi tên:** Dự án này trước đây có tên là **Hachimi Edge** (bản fork từ `kairusds/Hachimi-Edge`). Dự án được đổi tên thành **MateChimi** để phản ánh bản làm lại giao diện Material Design 3 và tránh nhầm lẫn với bản gốc. Tên crate và binary (`hachimi`, `hachimi.dll`, `libmain.so`) giữ nguyên để đảm bảo tương thích.
+
+MateChimi là mod cải thiện và dịch thuật game đa nền tảng viết bằng Rust, hỗ trợ Windows (x64 MSVC) và Android (ARM64). Hướng dẫn này bao gồm bộ công cụ, thiết lập môi trường và mọi lệnh cần thiết để tạo ra các sản phẩm build hoạt động được.
 
 > **Chỉ hỗ trợ các đích được liệt kê:** Các đích Linux và Windows GNU/MinGW không được hỗ trợ. `build.rs` sẽ báo lỗi ngay lập tức với các đích đó kèm thông báo rõ ràng chỉ đến lệnh đúng.
 
@@ -12,7 +15,7 @@ Hachimi Edge là mod cải thiện và dịch thuật game đa nền tảng vi�
 ## 1. Lấy mã nguồn
 
 ```bash
-git clone https://github.com/Tenshou170/Hachimi-Edge.git
+git clone https://github.com/Tenshou170/MateChimi.git
 cd Hachimi-Edge
 ```
 
