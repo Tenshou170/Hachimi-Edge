@@ -38,7 +38,13 @@ fn set_DataArray(this: *mut Il2CppObject, value: *mut Il2CppArray) {
 }
 
 unsafe fn inject_custom_ruby_blocks(this: *mut Il2CppObject, blocks: &[CustomRubyBlock]) {
+    if RUBY_DATA_LIST_FIELD.is_null() || RUBYBLOCKDATA_CLASS.is_null() || RUBYDATA_CLASS.is_null() {
+        return;
+    }
     let list_class = il2cpp_class_from_type(il2cpp_field_get_type(RUBY_DATA_LIST_FIELD));
+    if list_class.is_null() {
+        return;
+    }
     let list_ctor = LIST_CTOR;
     let list_add = LIST_ADD;
     let block_ctor = BLOCK_CTOR;
@@ -97,6 +103,9 @@ pub fn on_LoadAsset(_bundle: *mut Il2CppObject, this: *mut Il2CppObject, name: &
         unsafe { inject_custom_ruby_blocks(this, &custom_blocks); }
     }
     else if localized_data.config.remove_ruby {
+        if unsafe { RUBYBLOCKDATA_CLASS }.is_null() {
+            return;
+        }
         let empty_array = unsafe { il2cpp_array_new(RUBYBLOCKDATA_CLASS, 0) };
         set_DataArray(this, empty_array);
     }

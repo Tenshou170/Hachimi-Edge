@@ -49,11 +49,23 @@ pub fn get_assembly_image(assembly_name: &CStr) -> Result<*const Il2CppImage, Er
 /// Like [`get_class`], but treats absence as an expected outcome instead of an
 /// error. Use this for classes that legitimately only exist on one client.
 pub fn get_class_opt(image: *const Il2CppImage, namespace: &CStr, class_name: &CStr) -> Option<*mut Il2CppClass> {
+    if image.is_null() {
+        return None;
+    }
     let class = il2cpp_class_from_name(image, namespace.as_ptr(), class_name.as_ptr());
     if class.is_null() { None } else { Some(class) }
 }
 
 pub fn get_class(image: *const Il2CppImage, namespace: &CStr, class_name: &CStr) -> Result<*mut Il2CppClass, Error> {
+    if image.is_null() {
+        let msg = format!(
+            "get_class: null image for {}::{}",
+            namespace.to_string_lossy(),
+            class_name.to_string_lossy()
+        );
+        warn!("{}", msg);
+        return Err(Error::RuntimeError(msg));
+    }
     let class = il2cpp_class_from_name(image, namespace.as_ptr(), class_name.as_ptr());
     if class.is_null() {
         Err(Error::ClassNotFound(namespace.to_str().unwrap().to_owned(), class_name.to_str().unwrap().to_owned()))
@@ -64,6 +76,11 @@ pub fn get_class(image: *const Il2CppImage, namespace: &CStr, class_name: &CStr)
 }
 
 pub fn get_method(class: *mut Il2CppClass, name: &CStr, args_count: i32) -> Result<*const MethodInfo, Error> {
+    if class.is_null() {
+        let msg = format!("get_method: null class for {}", name.to_string_lossy());
+        warn!("{}", msg);
+        return Err(Error::RuntimeError(msg));
+    }
     let method = il2cpp_class_get_method_from_name(class, name.as_ptr(), args_count);
     if method.is_null() {
         Err(Error::MethodNotFound(name.to_str().unwrap().to_owned()))
@@ -77,6 +94,9 @@ pub fn get_method(class: *mut Il2CppClass, name: &CStr, args_count: i32) -> Resu
 /// does not exist. Use this for optional bindings whose absence is a known
 /// client difference, so real drift stays visible in the log.
 pub fn get_method_addr_opt(class: *mut Il2CppClass, name: &CStr, args_count: i32) -> Option<usize> {
+    if class.is_null() {
+        return None;
+    }
     let method = il2cpp_class_get_method_from_name(class, name.as_ptr(), args_count);
     if method.is_null() {
         None
@@ -87,6 +107,11 @@ pub fn get_method_addr_opt(class: *mut Il2CppClass, name: &CStr, args_count: i32
 }
 
 pub fn get_method_overload(class: *mut Il2CppClass, name: &str, params: &[Il2CppTypeEnum]) -> Result<*const MethodInfo, Error> {
+    if class.is_null() {
+        let msg = format!("get_method_overload: null class for {}", name);
+        warn!("{}", msg);
+        return Err(Error::RuntimeError(msg));
+    }
     let mut iter: *mut c_void = null_mut();
     
     loop {
@@ -155,6 +180,10 @@ pub fn get_method_overload_addr(class: *mut Il2CppClass, name: &str, params: &[I
 /// Resolves a method overload by parameter type name suffixes (after normalizing `+` to `.`),
 /// for cases where multiple overloads share the same arity and `Il2CppTypeEnum`.
 pub fn get_method_overload_by_type_names(class: *mut Il2CppClass, name: &str, expected_types: &[&str]) -> usize {
+    if class.is_null() {
+        warn!("get_method_overload_by_type_names: null class for {}", name);
+        return 0;
+    }
     let mut iter: *mut c_void = null_mut();
     loop {
         let method = il2cpp_class_get_methods(class, &mut iter);
@@ -244,6 +273,11 @@ pub fn get_method_addr_cached(class: *mut Il2CppClass, name: &CStr, args_count: 
 
 #[allow(clippy::not_unsafe_ptr_arg_deref)]
 pub fn find_nested_class(class: *mut Il2CppClass, name: &CStr) -> Result<*mut Il2CppClass, Error> {
+    if class.is_null() {
+        let msg = format!("find_nested_class: null class for {}", name.to_string_lossy());
+        warn!("{}", msg);
+        return Err(Error::RuntimeError(msg));
+    }
     let mut iter = std::ptr::null_mut();
     while let Some(nested_class) = std::ptr::NonNull::new(il2cpp_class_get_nested_types(class, &mut iter)) {
         let nested_class = nested_class.as_ptr();
@@ -303,32 +337,48 @@ pub fn set_field_object_value<T>(obj: *mut Il2CppObject, field: *mut FieldInfo, 
 
 /// Like [`get_field_from_name`], but silent when the field is absent.
 pub fn get_field_from_name_opt(class: *mut Il2CppClass, name: &CStr) -> Option<*mut FieldInfo> {
+    if class.is_null() {
+        return None;
+    }
     let field = il2cpp_class_get_field_from_name(class, name.as_ptr());
     if field.is_null() { None } else { Some(field) }
 }
 
 pub fn get_field_from_name(class: *mut Il2CppClass, name: &CStr) -> *mut FieldInfo {
+    if class.is_null() {
+        warn!("get_field_from_name: null class for {}", name.to_string_lossy());
+        return null_mut();
+    }
     let field = il2cpp_class_get_field_from_name(class, name.as_ptr());
     if field.is_null() {
-        warn!("get_field_from_name: {} = NULL", name.to_str().unwrap());
+        warn!("get_field_from_name: {} = NULL", name.to_string_lossy());
     }
 
     return field;
 }
 
 pub fn get_static_field_value<T: Default>(field: *mut FieldInfo) -> T {
+    if field.is_null() {
+        return T::default();
+    }
     let mut value = T::default();
     il2cpp_field_static_get_value(field, unsafe { std::mem::transmute(&mut value) });
     value
 }
 
 pub fn get_static_field_object_value<T>(field: *mut FieldInfo) -> *mut T {
+    if field.is_null() {
+        return null_mut();
+    }
     let mut value = null_mut();
     il2cpp_field_static_get_value(field, unsafe { std::mem::transmute(&mut value) });
     value
 }
 
 pub fn set_static_field_object_value<T>(field: *mut FieldInfo, value: *const T) {
+    if field.is_null() {
+        return;
+    }
     il2cpp_field_static_set_value(field, unsafe { std::mem::transmute(value) });
 }
 
@@ -766,6 +816,10 @@ pub struct SingletonLike {
 
 impl SingletonLike {
     pub fn new(class: *mut Il2CppClass) -> Option<SingletonLike> {
+        if class.is_null() {
+            warn!("SingletonLike: null class");
+            return None;
+        }
         let method = il2cpp_class_get_method_from_name(class, c"get_Instance".as_ptr(), 0);
         if method.is_null() {
             warn!("SingletonLike: get_Instance method not found");
