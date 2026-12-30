@@ -13,7 +13,7 @@ layout(location = 0) in vec2 v_uv;
 layout(location = 1) in vec4 v_offset[3];
 layout(location = 0) out vec4 fragColor;
 void main() {
-    vec2 edges = SMAAColorEdgeDetectionPS(v_uv, v_offset, colorTex);
+    vec2 edges = SMAALumaEdgeDetectionPS(v_uv, v_offset, colorTex);
     if (dot(edges, vec2(1.0)) == 0.0) discard;
     fragColor = vec4(edges, 0.0, 1.0);
 }

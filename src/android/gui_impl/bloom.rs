@@ -43,8 +43,13 @@ vec3 KarisAvg(vec3 a, vec3 b, vec3 c, vec3 d) {
     return (a * wa + b * wb + c * wc + d * wd) / max(wa + wb + wc + wd, 1e-4);
 }
 
+vec3 SrgbToLinear(vec3 c) {
+    c = max(c, vec3(0.0));
+    return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+}
+
 vec3 SoftThreshold(vec3 c, float thresh) {
-    c = pow(max(c, vec3(0.0)), vec3(2.2));
+    c = SrgbToLinear(c);
     float knee = 0.16;
     vec3 soft = clamp(c - thresh + knee, 0.0, 2.0 * knee);
     soft = (soft * soft) / (4.0 * knee + 1e-4);
@@ -142,6 +147,11 @@ uniform vec2 u_texelSize;
 in vec2 v_uv;
 out vec4 fragColor;
 
+vec3 LinearToSrgb(vec3 c) {
+    c = clamp(c, 0.0, 1.0);
+    return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
+}
+
 void main() {
     vec2 ts = u_texelSize;
     vec2 uv = v_uv;
@@ -164,7 +174,7 @@ void main() {
     o += (b + c + g + h) * 0.03125;
     o += (f + g + k + l) * 0.03125;
     o += (g + h + l + m) * 0.03125;
-    vec3 bloom = pow(clamp(o * 0.52, 0.0, 1.0), vec3(1.0 / 2.2));
+    vec3 bloom = LinearToSrgb(o * 0.52);
     fragColor = vec4(bloom, 0.0);
 }
 "#;
@@ -414,7 +424,9 @@ impl GlBloomPass {
             return;
         }
         let gl = &self.gl;
-        let radius = (0.9 + blur_size * 0.14).clamp(1.0, 1.35);
+        let ref_scale = (src_w.min(src_h) as f32 / 1080.0).clamp(0.5, 1.0);
+        let down_scale = ref_scale.max(0.75);
+        let radius = (0.9 + blur_size * 0.14).clamp(1.0, 1.35) * ref_scale;
 
         unsafe {
             gl.disable(glow::SCISSOR_TEST);
@@ -449,8 +461,8 @@ impl GlBloomPass {
                 gl.viewport(0, 0, self.mips[i].width as i32, self.mips[i].height as i32);
                 gl.uniform_2_f32(
                     self.u_downsample_texel.as_ref(),
-                    1.0 / self.mips[i - 1].width.max(1) as f32,
-                    1.0 / self.mips[i - 1].height.max(1) as f32,
+                    down_scale / self.mips[i - 1].width.max(1) as f32,
+                    down_scale / self.mips[i - 1].height.max(1) as f32,
                 );
                 gl.bind_texture(glow::TEXTURE_2D, Some(self.mips[i - 1].tex));
                 gl.draw_arrays(glow::TRIANGLES, 0, 3);
@@ -488,10 +500,11 @@ impl GlBloomPass {
                 gl.invalidate_framebuffer(glow::FRAMEBUFFER, &[glow::COLOR_ATTACHMENT0]);
                 gl.viewport(0, 0, dst_w as i32, dst_h as i32);
                 gl.use_program(Some(self.composite_prog));
-                let comp_tx = (1.25 / self.mips[0].width.max(1) as f32)
-                    .max(0.75 / dst_w.max(1) as f32);
-                let comp_ty = (1.25 / self.mips[0].height.max(1) as f32)
-                    .max(0.75 / dst_h.max(1) as f32);
+                let comp_scale = 1.25 * ref_scale;
+                let comp_tx = (comp_scale / self.mips[0].width.max(1) as f32)
+                    .max(0.75 * ref_scale / dst_w.max(1) as f32);
+                let comp_ty = (comp_scale / self.mips[0].height.max(1) as f32)
+                    .max(0.75 * ref_scale / dst_h.max(1) as f32);
                 gl.uniform_2_f32(
                     self.u_composite_texel.as_ref(),
                     comp_tx,

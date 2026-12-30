@@ -199,6 +199,26 @@ impl OwnedImage {
         format: vk::Format,
         usage: vk::ImageUsageFlags,
     ) -> Option<Self> {
+        Self::new_with_aspect(
+            device,
+            mem_props,
+            width,
+            height,
+            format,
+            usage,
+            vk::ImageAspectFlags::COLOR,
+        )
+    }
+
+    fn new_with_aspect(
+        device: &ash::Device,
+        mem_props: &vk::PhysicalDeviceMemoryProperties,
+        width: u32,
+        height: u32,
+        format: vk::Format,
+        usage: vk::ImageUsageFlags,
+        aspect_mask: vk::ImageAspectFlags,
+    ) -> Option<Self> {
         let info = vk::ImageCreateInfo::default()
             .image_type(vk::ImageType::TYPE_2D)
             .format(format)
@@ -252,7 +272,7 @@ impl OwnedImage {
             .view_type(vk::ImageViewType::TYPE_2D)
             .format(format)
             .subresource_range(vk::ImageSubresourceRange {
-                aspect_mask: vk::ImageAspectFlags::COLOR,
+                aspect_mask,
                 base_mip_level: 0,
                 level_count: 1,
                 base_array_layer: 0,
@@ -387,30 +407,239 @@ fn create_render_pass(
                     | vk::AccessFlags::COLOR_ATTACHMENT_WRITE
                     | vk::AccessFlags::TRANSFER_WRITE,
             )
-            .dst_access_mask(
-                vk::AccessFlags::COLOR_ATTACHMENT_READ | vk::AccessFlags::COLOR_ATTACHMENT_WRITE,
-            ),
+            .dst_access_mask(if load_op == vk::AttachmentLoadOp::LOAD {
+                vk::AccessFlags::COLOR_ATTACHMENT_READ | vk::AccessFlags::COLOR_ATTACHMENT_WRITE
+            } else {
+                vk::AccessFlags::COLOR_ATTACHMENT_WRITE
+            }),
         vk::SubpassDependency::default()
             .src_subpass(0)
             .dst_subpass(vk::SUBPASS_EXTERNAL)
             .src_stage_mask(vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT)
-            .dst_stage_mask(
-                vk::PipelineStageFlags::FRAGMENT_SHADER
-                    | vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT
-                    | vk::PipelineStageFlags::TRANSFER,
-            )
+            .dst_stage_mask(vk::PipelineStageFlags::FRAGMENT_SHADER)
             .src_access_mask(vk::AccessFlags::COLOR_ATTACHMENT_WRITE)
-            .dst_access_mask(
-                vk::AccessFlags::SHADER_READ
-                    | vk::AccessFlags::COLOR_ATTACHMENT_READ
-                    | vk::AccessFlags::TRANSFER_READ,
-            ),
+            .dst_access_mask(vk::AccessFlags::SHADER_READ),
     ];
     let info = vk::RenderPassCreateInfo::default()
         .attachments(std::slice::from_ref(&attachment))
         .subpasses(std::slice::from_ref(&subpass))
         .dependencies(&deps);
     unsafe { device.create_render_pass(&info, None).ok() }
+}
+
+fn create_smaa_render_pass(
+    device: &ash::Device,
+    color_format: vk::Format,
+    color_load_op: vk::AttachmentLoadOp,
+    stencil: Option<(
+        vk::Format,
+        vk::AttachmentLoadOp,
+        vk::AttachmentStoreOp,
+        vk::ImageLayout,
+        vk::ImageLayout,
+    )>,
+) -> Option<vk::RenderPass> {
+    let color_attach = vk::AttachmentDescription::default()
+        .format(color_format)
+        .samples(vk::SampleCountFlags::TYPE_1)
+        .load_op(color_load_op)
+        .store_op(vk::AttachmentStoreOp::STORE)
+        .stencil_load_op(vk::AttachmentLoadOp::DONT_CARE)
+        .stencil_store_op(vk::AttachmentStoreOp::DONT_CARE)
+        .initial_layout(vk::ImageLayout::UNDEFINED)
+        .final_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL);
+    let color_ref = vk::AttachmentReference::default()
+        .attachment(0)
+        .layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL);
+    let ds_ref = vk::AttachmentReference::default()
+        .attachment(1)
+        .layout(vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+
+    let mut attachments = vec![color_attach];
+    let mut subpass = vk::SubpassDescription::default()
+        .pipeline_bind_point(vk::PipelineBindPoint::GRAPHICS)
+        .color_attachments(std::slice::from_ref(&color_ref));
+
+    let deps = if let Some((s_fmt, s_load, s_store, s_init, s_final)) = stencil {
+        attachments.push(
+            vk::AttachmentDescription::default()
+                .format(s_fmt)
+                .samples(vk::SampleCountFlags::TYPE_1)
+                .load_op(vk::AttachmentLoadOp::DONT_CARE)
+                .store_op(vk::AttachmentStoreOp::DONT_CARE)
+                .stencil_load_op(s_load)
+                .stencil_store_op(s_store)
+                .initial_layout(s_init)
+                .final_layout(s_final),
+        );
+        subpass = subpass.depth_stencil_attachment(&ds_ref);
+        let is_writer = s_store == vk::AttachmentStoreOp::STORE;
+        if is_writer {
+            [
+                vk::SubpassDependency::default()
+                    .src_subpass(vk::SUBPASS_EXTERNAL)
+                    .dst_subpass(0)
+                    .src_stage_mask(
+                        vk::PipelineStageFlags::FRAGMENT_SHADER
+                            | vk::PipelineStageFlags::EARLY_FRAGMENT_TESTS
+                            | vk::PipelineStageFlags::LATE_FRAGMENT_TESTS,
+                    )
+                    .dst_stage_mask(
+                        vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT
+                            | vk::PipelineStageFlags::EARLY_FRAGMENT_TESTS
+                            | vk::PipelineStageFlags::LATE_FRAGMENT_TESTS,
+                    )
+                    .src_access_mask(
+                        vk::AccessFlags::SHADER_READ
+                            | vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_READ
+                            | vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_WRITE,
+                    )
+                    .dst_access_mask(
+                        vk::AccessFlags::COLOR_ATTACHMENT_WRITE
+                            | vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_WRITE,
+                    ),
+                vk::SubpassDependency::default()
+                    .src_subpass(0)
+                    .dst_subpass(vk::SUBPASS_EXTERNAL)
+                    .src_stage_mask(
+                        vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT
+                            | vk::PipelineStageFlags::LATE_FRAGMENT_TESTS,
+                    )
+                    .dst_stage_mask(
+                        vk::PipelineStageFlags::FRAGMENT_SHADER
+                            | vk::PipelineStageFlags::EARLY_FRAGMENT_TESTS
+                            | vk::PipelineStageFlags::LATE_FRAGMENT_TESTS,
+                    )
+                    .src_access_mask(
+                        vk::AccessFlags::COLOR_ATTACHMENT_WRITE
+                            | vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_WRITE,
+                    )
+                    .dst_access_mask(
+                        vk::AccessFlags::SHADER_READ
+                            | vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_READ,
+                    ),
+            ]
+        } else {
+            [
+                vk::SubpassDependency::default()
+                    .src_subpass(vk::SUBPASS_EXTERNAL)
+                    .dst_subpass(0)
+                    .src_stage_mask(
+                        vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT
+                            | vk::PipelineStageFlags::LATE_FRAGMENT_TESTS,
+                    )
+                    .dst_stage_mask(
+                        vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT
+                            | vk::PipelineStageFlags::EARLY_FRAGMENT_TESTS
+                            | vk::PipelineStageFlags::LATE_FRAGMENT_TESTS,
+                    )
+                    .src_access_mask(
+                        vk::AccessFlags::COLOR_ATTACHMENT_WRITE
+                            | vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_WRITE,
+                    )
+                    .dst_access_mask(
+                        vk::AccessFlags::COLOR_ATTACHMENT_WRITE
+                            | vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_READ,
+                    ),
+                vk::SubpassDependency::default()
+                    .src_subpass(0)
+                    .dst_subpass(vk::SUBPASS_EXTERNAL)
+                    .src_stage_mask(vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT)
+                    .dst_stage_mask(vk::PipelineStageFlags::FRAGMENT_SHADER)
+                    .src_access_mask(vk::AccessFlags::COLOR_ATTACHMENT_WRITE)
+                    .dst_access_mask(vk::AccessFlags::SHADER_READ),
+            ]
+        }
+    } else {
+        [
+            vk::SubpassDependency::default()
+                .src_subpass(vk::SUBPASS_EXTERNAL)
+                .dst_subpass(0)
+                .src_stage_mask(vk::PipelineStageFlags::FRAGMENT_SHADER)
+                .dst_stage_mask(vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT)
+                .src_access_mask(vk::AccessFlags::SHADER_READ)
+                .dst_access_mask(vk::AccessFlags::COLOR_ATTACHMENT_WRITE),
+            vk::SubpassDependency::default()
+                .src_subpass(0)
+                .dst_subpass(vk::SUBPASS_EXTERNAL)
+                .src_stage_mask(vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT)
+                .dst_stage_mask(vk::PipelineStageFlags::FRAGMENT_SHADER)
+                .src_access_mask(vk::AccessFlags::COLOR_ATTACHMENT_WRITE)
+                .dst_access_mask(vk::AccessFlags::SHADER_READ),
+        ]
+    };
+
+    let info = vk::RenderPassCreateInfo::default()
+        .attachments(&attachments)
+        .subpasses(std::slice::from_ref(&subpass))
+        .dependencies(&deps);
+    unsafe { device.create_render_pass(&info, None).ok() }
+}
+
+fn create_temporal_mrt_render_pass(
+    device: &ash::Device,
+    dst_format: vk::Format,
+    history_format: vk::Format,
+) -> Option<vk::RenderPass> {
+    let attachments = [
+        vk::AttachmentDescription::default()
+            .format(dst_format)
+            .samples(vk::SampleCountFlags::TYPE_1)
+            .load_op(vk::AttachmentLoadOp::DONT_CARE)
+            .store_op(vk::AttachmentStoreOp::STORE)
+            .stencil_load_op(vk::AttachmentLoadOp::DONT_CARE)
+            .stencil_store_op(vk::AttachmentStoreOp::DONT_CARE)
+            .initial_layout(vk::ImageLayout::UNDEFINED)
+            .final_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
+        vk::AttachmentDescription::default()
+            .format(history_format)
+            .samples(vk::SampleCountFlags::TYPE_1)
+            .load_op(vk::AttachmentLoadOp::DONT_CARE)
+            .store_op(vk::AttachmentStoreOp::STORE)
+            .stencil_load_op(vk::AttachmentLoadOp::DONT_CARE)
+            .stencil_store_op(vk::AttachmentStoreOp::DONT_CARE)
+            .initial_layout(vk::ImageLayout::UNDEFINED)
+            .final_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL),
+    ];
+    let color_refs = [
+        vk::AttachmentReference::default()
+            .attachment(0)
+            .layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL),
+        vk::AttachmentReference::default()
+            .attachment(1)
+            .layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL),
+    ];
+    let subpass = vk::SubpassDescription::default()
+        .pipeline_bind_point(vk::PipelineBindPoint::GRAPHICS)
+        .color_attachments(&color_refs);
+    let deps = [
+        vk::SubpassDependency::default()
+            .src_subpass(vk::SUBPASS_EXTERNAL)
+            .dst_subpass(0)
+            .src_stage_mask(vk::PipelineStageFlags::FRAGMENT_SHADER)
+            .dst_stage_mask(vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT)
+            .src_access_mask(vk::AccessFlags::SHADER_READ)
+            .dst_access_mask(vk::AccessFlags::COLOR_ATTACHMENT_WRITE),
+        vk::SubpassDependency::default()
+            .src_subpass(0)
+            .dst_subpass(vk::SUBPASS_EXTERNAL)
+            .src_stage_mask(vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT)
+            .dst_stage_mask(vk::PipelineStageFlags::FRAGMENT_SHADER)
+            .src_access_mask(vk::AccessFlags::COLOR_ATTACHMENT_WRITE)
+            .dst_access_mask(vk::AccessFlags::SHADER_READ),
+    ];
+    let info = vk::RenderPassCreateInfo::default()
+        .attachments(&attachments)
+        .subpasses(std::slice::from_ref(&subpass))
+        .dependencies(&deps);
+    unsafe { device.create_render_pass(&info, None).ok() }
+}
+
+#[derive(Copy, Clone, Eq, PartialEq)]
+enum StencilMode {
+    None,
+    WriteEdge,
+    TestEdge,
 }
 
 fn create_graphics_pipeline(
@@ -420,6 +649,48 @@ fn create_graphics_pipeline(
     layout: vk::PipelineLayout,
     render_pass: vk::RenderPass,
     additive: bool,
+) -> Option<vk::Pipeline> {
+    create_graphics_pipeline_with_stencil(
+        device,
+        vert_spv,
+        frag_spv,
+        layout,
+        render_pass,
+        additive,
+        StencilMode::None,
+    )
+}
+
+fn create_graphics_pipeline_with_stencil(
+    device: &ash::Device,
+    vert_spv: &[u8],
+    frag_spv: &[u8],
+    layout: vk::PipelineLayout,
+    render_pass: vk::RenderPass,
+    additive: bool,
+    stencil_mode: StencilMode,
+) -> Option<vk::Pipeline> {
+    create_graphics_pipeline_inner(
+        device,
+        vert_spv,
+        frag_spv,
+        layout,
+        render_pass,
+        additive,
+        stencil_mode,
+        1,
+    )
+}
+
+fn create_graphics_pipeline_inner(
+    device: &ash::Device,
+    vert_spv: &[u8],
+    frag_spv: &[u8],
+    layout: vk::PipelineLayout,
+    render_pass: vk::RenderPass,
+    additive: bool,
+    stencil_mode: StencilMode,
+    color_attachment_count: usize,
 ) -> Option<vk::Pipeline> {
     let vs = create_shader_module(device, vert_spv)?;
     let fs = match create_shader_module(device, frag_spv) {
@@ -470,13 +741,54 @@ fn create_graphics_pipeline(
             .blend_enable(false)
             .color_write_mask(vk::ColorComponentFlags::RGBA)
     };
+    let blend_attaches = vec![blend_attach; color_attachment_count];
     let color_blend = vk::PipelineColorBlendStateCreateInfo::default()
-        .attachments(std::slice::from_ref(&blend_attach));
+        .attachments(&blend_attaches);
     let dynamic_states = [vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR];
     let dynamic =
         vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&dynamic_states);
 
-    let pipe_info = vk::GraphicsPipelineCreateInfo::default()
+    let depth_stencil = match stencil_mode {
+        StencilMode::None => None,
+        StencilMode::WriteEdge => {
+            let op = vk::StencilOpState::default()
+                .fail_op(vk::StencilOp::KEEP)
+                .pass_op(vk::StencilOp::REPLACE)
+                .depth_fail_op(vk::StencilOp::KEEP)
+                .compare_op(vk::CompareOp::ALWAYS)
+                .compare_mask(0xFF)
+                .write_mask(0xFF)
+                .reference(1);
+            Some(
+                vk::PipelineDepthStencilStateCreateInfo::default()
+                    .depth_test_enable(false)
+                    .depth_write_enable(false)
+                    .stencil_test_enable(true)
+                    .front(op)
+                    .back(op),
+            )
+        }
+        StencilMode::TestEdge => {
+            let op = vk::StencilOpState::default()
+                .fail_op(vk::StencilOp::KEEP)
+                .pass_op(vk::StencilOp::KEEP)
+                .depth_fail_op(vk::StencilOp::KEEP)
+                .compare_op(vk::CompareOp::EQUAL)
+                .compare_mask(0xFF)
+                .write_mask(0x00)
+                .reference(1);
+            Some(
+                vk::PipelineDepthStencilStateCreateInfo::default()
+                    .depth_test_enable(false)
+                    .depth_write_enable(false)
+                    .stencil_test_enable(true)
+                    .front(op)
+                    .back(op),
+            )
+        }
+    };
+
+    let mut pipe_info = vk::GraphicsPipelineCreateInfo::default()
         .stages(&stages)
         .vertex_input_state(&vertex_input)
         .input_assembly_state(&input_assembly)
@@ -488,6 +800,9 @@ fn create_graphics_pipeline(
         .layout(layout)
         .render_pass(render_pass)
         .subpass(0);
+    if let Some(ref ds) = depth_stencil {
+        pipe_info = pipe_info.depth_stencil_state(ds);
+    }
 
     let res = unsafe {
         device.create_graphics_pipelines(
@@ -551,9 +866,33 @@ fn begin_single_pass(
     h: u32,
     clear: Option<[f32; 4]>,
 ) {
-    let clear_val = clear.map(|c| vk::ClearValue {
-        color: vk::ClearColorValue { float32: c },
-    });
+    begin_single_pass_clear_ds(device, cmd, rp, fb, w, h, clear, None);
+}
+
+fn begin_single_pass_clear_ds(
+    device: &ash::Device,
+    cmd: vk::CommandBuffer,
+    rp: vk::RenderPass,
+    fb: vk::Framebuffer,
+    w: u32,
+    h: u32,
+    clear: Option<[f32; 4]>,
+    clear_stencil: Option<u32>,
+) {
+    let mut clear_vals: Vec<vk::ClearValue> = Vec::with_capacity(2);
+    if let Some(c) = clear {
+        clear_vals.push(vk::ClearValue {
+            color: vk::ClearColorValue { float32: c },
+        });
+    }
+    if let Some(s) = clear_stencil {
+        clear_vals.push(vk::ClearValue {
+            depth_stencil: vk::ClearDepthStencilValue {
+                depth: 1.0,
+                stencil: s,
+            },
+        });
+    }
     let mut info = vk::RenderPassBeginInfo::default()
         .render_pass(rp)
         .framebuffer(fb)
@@ -564,8 +903,8 @@ fn begin_single_pass(
                 height: h,
             },
         });
-    if let Some(ref cv) = clear_val {
-        info = info.clear_values(std::slice::from_ref(cv));
+    if !clear_vals.is_empty() {
+        info = info.clear_values(&clear_vals);
     }
     let vp = vk::Viewport {
         x: 0.0,
@@ -1191,7 +1530,12 @@ impl VkBloomPass {
         };
 
         let device = &shared.device;
-        let radius = (0.9 + blur_size * 0.14).clamp(1.0, 1.35);
+        // Scale mip-chain step sizes relative to PC's 1080p reference so Android's
+        // 720p cap matches PC's screen-space halo width without extra GPU cost.
+        // Keep prefilter at 1.0 (zero Nyquist aliasing) and floor downsample at 0.75.
+        let ref_scale = (src_meta.width.min(src_meta.height) as f32 / 1080.0).clamp(0.5, 1.0);
+        let down_scale = ref_scale.max(0.75);
+        let radius = (0.9 + blur_size * 0.14).clamp(1.0, 1.35) * ref_scale;
         let pre_srgb = if is_srgb_format(src_meta.format) {
             0.0
         } else {
@@ -1246,8 +1590,8 @@ impl VkBloomPass {
             for i in 1..MIP_COUNT {
                 let pc_down = DownsamplePush {
                     texel_size: [
-                        1.0 / self.mips[i - 1].img.width.max(1) as f32,
-                        1.0 / self.mips[i - 1].img.height.max(1) as f32,
+                        down_scale / self.mips[i - 1].img.width.max(1) as f32,
+                        down_scale / self.mips[i - 1].img.height.max(1) as f32,
                     ],
                 };
                 begin_single_pass(
@@ -1318,10 +1662,11 @@ impl VkBloomPass {
             }
 
             // 4. Composite mip[0] -> dst_img (finalLayout = SHADER_READ_ONLY_OPTIMAL)
-            let comp_tx = (1.25 / self.mips[0].img.width.max(1) as f32)
-                .max(0.75 / dst_meta.width.max(1) as f32);
-            let comp_ty = (1.25 / self.mips[0].img.height.max(1) as f32)
-                .max(0.75 / dst_meta.height.max(1) as f32);
+            let comp_scale = 1.25 * ref_scale;
+            let comp_tx = (comp_scale / self.mips[0].img.width.max(1) as f32)
+                .max(0.75 * ref_scale / dst_meta.width.max(1) as f32);
+            let comp_ty = (comp_scale / self.mips[0].img.height.max(1) as f32)
+                .max(0.75 * ref_scale / dst_meta.height.max(1) as f32);
             let pc_comp = CompositePush {
                 texel_size: [comp_tx, comp_ty],
                 manual_srgb: comp_srgb,
@@ -1393,6 +1738,30 @@ impl VkSmaaPresetPipes {
     }
 }
 
+struct VkSmaaTemporalState {
+    history_imgs: [OwnedImage; 2],
+    history_idx: usize,
+    has_history: bool,
+    temporal_ds: [vk::DescriptorSet; 2],
+    mrt_fbs: HashMap<u64, [vk::Framebuffer; 2]>,
+}
+
+impl VkSmaaTemporalState {
+    fn destroy(&mut self, shared: &VkShared) {
+        unsafe {
+            for (_, fbs) in self.mrt_fbs.drain() {
+                shared.device.destroy_framebuffer(fbs[0], None);
+                shared.device.destroy_framebuffer(fbs[1], None);
+            }
+            let _ = shared
+                .device
+                .free_descriptor_sets(shared.desc_pool, &self.temporal_ds);
+        }
+        self.history_imgs[0].destroy(&shared.device);
+        self.history_imgs[1].destroy(&shared.device);
+    }
+}
+
 struct VkSmaaTargets {
     width: u32,
     height: u32,
@@ -1401,40 +1770,112 @@ struct VkSmaaTargets {
     edges_ds: vk::DescriptorSet,
     blend_img: OwnedImage,
     blend_fb: vk::Framebuffer,
+    stencil_img: Option<OwnedImage>,
     aa_scratch_img: OwnedImage,
     aa_scratch_fb: vk::Framebuffer,
     aa_scratch_ds: vk::DescriptorSet,
-    history_img: OwnedImage,
-    has_history: bool,
+    temporal: Option<VkSmaaTemporalState>,
     blend_ds_by_src: HashMap<u64, vk::DescriptorSet>,
-    temporal_ds: vk::DescriptorSet,
 }
 
 impl VkSmaaTargets {
     fn destroy(&mut self, shared: &VkShared) {
+        if let Some(mut ts) = self.temporal.take() {
+            ts.destroy(shared);
+        }
         unsafe {
             for (_, ds) in self.blend_ds_by_src.drain() {
                 let _ = shared
                     .device
                     .free_descriptor_sets(shared.desc_pool, std::slice::from_ref(&ds));
             }
-            let _ = shared.device.free_descriptor_sets(
-                shared.desc_pool,
-                &[self.edges_ds, self.aa_scratch_ds, self.temporal_ds],
-            );
+            let _ = shared
+                .device
+                .free_descriptor_sets(shared.desc_pool, &[self.edges_ds, self.aa_scratch_ds]);
             shared.device.destroy_framebuffer(self.edges_fb, None);
             shared.device.destroy_framebuffer(self.blend_fb, None);
             shared.device.destroy_framebuffer(self.aa_scratch_fb, None);
         }
         self.edges_img.destroy(&shared.device);
         self.blend_img.destroy(&shared.device);
+        if let Some(ref s) = self.stencil_img {
+            s.destroy(&shared.device);
+        }
         self.aa_scratch_img.destroy(&shared.device);
-        self.history_img.destroy(&shared.device);
+    }
+
+    fn ensure_temporal(&mut self, shared: &VkShared) -> Option<&mut VkSmaaTemporalState> {
+        if self.temporal.is_none() {
+            let h0 = OwnedImage::new(
+                &shared.device,
+                &shared.mem_props,
+                self.width,
+                self.height,
+                vk::Format::R8G8B8A8_UNORM,
+                vk::ImageUsageFlags::COLOR_ATTACHMENT
+                    | vk::ImageUsageFlags::TRANSFER_DST
+                    | vk::ImageUsageFlags::SAMPLED,
+            )?;
+            let h1 = match OwnedImage::new(
+                &shared.device,
+                &shared.mem_props,
+                self.width,
+                self.height,
+                vk::Format::R8G8B8A8_UNORM,
+                vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
+            ) {
+                Some(img) => img,
+                None => {
+                    h0.destroy(&shared.device);
+                    return None;
+                }
+            };
+            let Some(ds0) = alloc_desc_set_2tex(
+                &shared.device,
+                shared.desc_pool,
+                shared.set_layout_2,
+                self.aa_scratch_img.view,
+                shared.point_sampler,
+                h0.view,
+                shared.point_sampler,
+            ) else {
+                h0.destroy(&shared.device);
+                h1.destroy(&shared.device);
+                return None;
+            };
+            let Some(ds1) = alloc_desc_set_2tex(
+                &shared.device,
+                shared.desc_pool,
+                shared.set_layout_2,
+                self.aa_scratch_img.view,
+                shared.point_sampler,
+                h1.view,
+                shared.point_sampler,
+            ) else {
+                unsafe {
+                    let _ = shared
+                        .device
+                        .free_descriptor_sets(shared.desc_pool, std::slice::from_ref(&ds0));
+                }
+                h0.destroy(&shared.device);
+                h1.destroy(&shared.device);
+                return None;
+            };
+            self.temporal = Some(VkSmaaTemporalState {
+                history_imgs: [h0, h1],
+                history_idx: 0,
+                has_history: false,
+                temporal_ds: [ds0, ds1],
+                mrt_fbs: HashMap::new(),
+            });
+        }
+        self.temporal.as_mut()
     }
 }
 
 struct VkSmaaPass {
     edges_format: vk::Format,
+    stencil_format: Option<(vk::Format, vk::ImageAspectFlags)>,
     area_img: OwnedImage,
     search_img: OwnedImage,
     lut_staging: OwnedBuffer,
@@ -1447,6 +1888,7 @@ struct VkSmaaPass {
     rp_blend: vk::RenderPass,
     rp_scratch: vk::RenderPass,
     rp_out_by_fmt: HashMap<vk::Format, vk::RenderPass>,
+    rp_temporal_by_fmt: HashMap<vk::Format, vk::RenderPass>,
     pipe_layout_1: vk::PipelineLayout,
     pipe_layout_2: vk::PipelineLayout,
     pipe_layout_3: vk::PipelineLayout,
@@ -1481,6 +1923,25 @@ impl VkSmaaPass {
         } else {
             vk::Format::R8G8B8A8_UNORM
         };
+
+        let stencil_format = [
+            (vk::Format::S8_UINT, vk::ImageAspectFlags::STENCIL),
+            (
+                vk::Format::D24_UNORM_S8_UINT,
+                vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL,
+            ),
+            (
+                vk::Format::D32_SFLOAT_S8_UINT,
+                vk::ImageAspectFlags::DEPTH | vk::ImageAspectFlags::STENCIL,
+            ),
+        ]
+        .into_iter()
+        .find(|(fmt, _)| {
+            let props = unsafe { instance.get_physical_device_format_properties(phys, *fmt) };
+            props
+                .optimal_tiling_features
+                .contains(vk::FormatFeatureFlags::DEPTH_STENCIL_ATTACHMENT)
+        });
 
         let area_expand_rgba8 = !supports_sampled_linear(instance, phys, vk::Format::R8G8_UNORM);
         let area_fmt = if area_expand_rgba8 {
@@ -1546,26 +2007,39 @@ impl VkSmaaPass {
             &staging_bytes,
         )?;
 
-        let rp_edges = create_render_pass(
+        let rp_edges = create_smaa_render_pass(
             device,
             edges_format,
             vk::AttachmentLoadOp::CLEAR,
-            vk::ImageLayout::UNDEFINED,
-            vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+            stencil_format.map(|(fmt, _)| {
+                (
+                    fmt,
+                    vk::AttachmentLoadOp::CLEAR,
+                    vk::AttachmentStoreOp::STORE,
+                    vk::ImageLayout::UNDEFINED,
+                    vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+                )
+            }),
         )?;
-        let rp_blend = create_render_pass(
+        let rp_blend = create_smaa_render_pass(
             device,
             vk::Format::R8G8B8A8_UNORM,
             vk::AttachmentLoadOp::CLEAR,
-            vk::ImageLayout::UNDEFINED,
-            vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+            stencil_format.map(|(fmt, _)| {
+                (
+                    fmt,
+                    vk::AttachmentLoadOp::LOAD,
+                    vk::AttachmentStoreOp::DONT_CARE,
+                    vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+                    vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+                )
+            }),
         )?;
-        let rp_scratch = create_render_pass(
+        let rp_scratch = create_smaa_render_pass(
             device,
             vk::Format::R8G8B8A8_UNORM,
             vk::AttachmentLoadOp::DONT_CARE,
-            vk::ImageLayout::UNDEFINED,
-            vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+            None,
         )?;
 
         let push_sz = std::mem::size_of::<MetricsPush>() as u32;
@@ -1605,9 +2079,13 @@ impl VkSmaaPass {
             false,
         )?;
 
-        info!("Scene-Only SMAA/FXAA (Vulkan) initialized");
+        info!(
+            "Scene-Only SMAA/FXAA (Vulkan) initialized (stencil_fmt={:?})",
+            stencil_format.map(|(f, _)| f.as_raw())
+        );
         Some(Self {
             edges_format,
+            stencil_format,
             area_img,
             search_img,
             lut_staging,
@@ -1620,6 +2098,7 @@ impl VkSmaaPass {
             rp_blend,
             rp_scratch,
             rp_out_by_fmt: HashMap::new(),
+            rp_temporal_by_fmt: HashMap::new(),
             pipe_layout_1,
             pipe_layout_2,
             pipe_layout_3,
@@ -1637,7 +2116,7 @@ impl VkSmaaPass {
         &mut self,
         device: &ash::Device,
         fmt: vk::Format,
-    ) -> Option<(vk::RenderPass, vk::Pipeline, vk::Pipeline, vk::Pipeline)> {
+    ) -> Option<(vk::RenderPass, vk::RenderPass, vk::Pipeline, vk::Pipeline, vk::Pipeline)> {
         let rp = if let Some(&existing) = self.rp_out_by_fmt.get(&fmt) {
             existing
         } else {
@@ -1650,6 +2129,14 @@ impl VkSmaaPass {
             )?;
             self.rp_out_by_fmt.insert(fmt, rp);
             rp
+        };
+
+        let rp_temporal = if let Some(&existing) = self.rp_temporal_by_fmt.get(&fmt) {
+            existing
+        } else {
+            let rpt = create_temporal_mrt_render_pass(device, fmt, vk::Format::R8G8B8A8_UNORM)?;
+            self.rp_temporal_by_fmt.insert(fmt, rpt);
+            rpt
         };
 
         let fxaa = if let Some(&p) = self.pipe_fxaa_by_fmt.get(&fmt) {
@@ -1685,19 +2172,21 @@ impl VkSmaaPass {
         let temporal = if let Some(&p) = self.pipe_temporal_by_fmt.get(&fmt) {
             p
         } else {
-            let p = create_graphics_pipeline(
+            let p = create_graphics_pipeline_inner(
                 device,
                 QUAD_VERT_SPV,
                 SMAA_TEMPORAL_SPV,
                 self.pipe_layout_2,
-                rp,
+                rp_temporal,
                 false,
+                StencilMode::None,
+                2,
             )?;
             self.pipe_temporal_by_fmt.insert(fmt, p);
             p
         };
 
-        Some((rp, fxaa, blend, temporal))
+        Some((rp, rp_temporal, fxaa, blend, temporal))
     }
 
     fn ensure_preset(&mut self, device: &ash::Device, quality: SmaaQuality) -> Option<&VkSmaaPresetPipes> {
@@ -1728,21 +2217,28 @@ impl VkSmaaPass {
                     SMAA_WEIGHT_ULTRA_FRAG_SPV,
                 ),
             };
-            let edge_pipe = create_graphics_pipeline(
+            let (edge_stencil, weight_stencil) = if self.stencil_format.is_some() {
+                (StencilMode::WriteEdge, StencilMode::TestEdge)
+            } else {
+                (StencilMode::None, StencilMode::None)
+            };
+            let edge_pipe = create_graphics_pipeline_with_stencil(
                 device,
                 SMAA_EDGE_VERT_SPV,
                 edge_frag,
                 self.pipe_layout_1,
                 self.rp_edges,
                 false,
+                edge_stencil,
             )?;
-            let weight_pipe = create_graphics_pipeline(
+            let weight_pipe = create_graphics_pipeline_with_stencil(
                 device,
                 w_vert,
                 w_frag,
                 self.pipe_layout_3,
                 self.rp_blend,
                 false,
+                weight_stencil,
             )
             .or_else(|| {
                 unsafe { device.destroy_pipeline(edge_pipe, None) };
@@ -1782,6 +2278,18 @@ impl VkSmaaPass {
                 vk::Format::R8G8B8A8_UNORM,
                 vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
             )?;
+            let stencil_img = match self.stencil_format {
+                Some((s_fmt, s_aspect)) => Some(OwnedImage::new_with_aspect(
+                    &shared.device,
+                    &shared.mem_props,
+                    width,
+                    height,
+                    s_fmt,
+                    vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
+                    s_aspect,
+                )?),
+                None => None,
+            };
             let aa_scratch_img = OwnedImage::new(
                 &shared.device,
                 &shared.mem_props,
@@ -1790,14 +2298,15 @@ impl VkSmaaPass {
                 vk::Format::R8G8B8A8_UNORM,
                 vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
             )?;
-            let history_img = OwnedImage::new(
-                &shared.device,
-                &shared.mem_props,
-                width,
-                height,
-                vk::Format::R8G8B8A8_UNORM,
-                vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::SAMPLED,
-            )?;
+
+            let edges_attachments: Vec<vk::ImageView> = match stencil_img {
+                Some(ref s) => vec![edges_img.view, s.view],
+                None => vec![edges_img.view],
+            };
+            let blend_attachments: Vec<vk::ImageView> = match stencil_img {
+                Some(ref s) => vec![blend_img.view, s.view],
+                None => vec![blend_img.view],
+            };
 
             let edges_fb = unsafe {
                 shared
@@ -1805,7 +2314,7 @@ impl VkSmaaPass {
                     .create_framebuffer(
                         &vk::FramebufferCreateInfo::default()
                             .render_pass(self.rp_edges)
-                            .attachments(std::slice::from_ref(&edges_img.view))
+                            .attachments(&edges_attachments)
                             .width(width)
                             .height(height)
                             .layers(1),
@@ -1819,7 +2328,7 @@ impl VkSmaaPass {
                     .create_framebuffer(
                         &vk::FramebufferCreateInfo::default()
                             .render_pass(self.rp_blend)
-                            .attachments(std::slice::from_ref(&blend_img.view))
+                            .attachments(&blend_attachments)
                             .width(width)
                             .height(height)
                             .layers(1),
@@ -1860,15 +2369,6 @@ impl VkSmaaPass {
                 aa_scratch_img.view,
                 shared.linear_sampler,
             )?;
-            let temporal_ds = alloc_desc_set_2tex(
-                &shared.device,
-                shared.desc_pool,
-                shared.set_layout_2,
-                aa_scratch_img.view,
-                shared.point_sampler,
-                history_img.view,
-                shared.point_sampler,
-            )?;
 
             self.targets = Some(VkSmaaTargets {
                 width,
@@ -1878,13 +2378,12 @@ impl VkSmaaPass {
                 edges_ds,
                 blend_img,
                 blend_fb,
+                stencil_img,
                 aa_scratch_img,
                 aa_scratch_fb,
                 aa_scratch_ds,
-                history_img,
-                has_history: false,
+                temporal: None,
                 blend_ds_by_src: HashMap::new(),
-                temporal_ds,
             });
         }
         self.targets.as_mut()
@@ -1995,7 +2494,9 @@ impl VkSmaaPass {
     ) {
         if quality == SmaaQuality::Off {
             if let Some(t) = &mut self.targets {
-                t.has_history = false;
+                if let Some(ref mut ts) = t.temporal {
+                    ts.has_history = false;
+                }
             }
             return;
         }
@@ -2007,7 +2508,7 @@ impl VkSmaaPass {
 
         self.upload_luts_if_needed(&shared.device, cmd);
 
-        let Some((rp_out, pipe_fxaa_out, pipe_blend_out, pipe_temporal_out)) =
+        let Some((rp_out, rp_temporal, pipe_fxaa_out, pipe_blend_out, pipe_temporal_out)) =
             self.ensure_out_pipelines(&shared.device, dst_meta.format)
         else {
             return;
@@ -2032,6 +2533,12 @@ impl VkSmaaPass {
         let Some(src_ds) = shared.ext_images.get(&src_img).and_then(|c| c.desc_1tex) else {
             return;
         };
+        let Some(dst_view) = shared
+            .get_or_create_ext_image(dst_img, dst_meta)
+            .map(|c| c.view)
+        else {
+            return;
+        };
         let Some(dst_fb) = shared.get_or_create_ext_fb(dst_img, dst_meta, rp_out) else {
             return;
         };
@@ -2040,6 +2547,15 @@ impl VkSmaaPass {
             return;
         }
         let t = self.targets.as_mut().unwrap();
+
+        let temporal_ready = if temporal {
+            t.ensure_temporal(shared).is_some()
+        } else {
+            if let Some(ref mut ts) = t.temporal {
+                ts.has_history = false;
+            }
+            false
+        };
 
         let blend_ds = if is_smaa {
             if let Some(&ds) = t.blend_ds_by_src.get(&src_img) {
@@ -2066,7 +2582,8 @@ impl VkSmaaPass {
         let metrics = MetricsPush {
             rt_metrics: [1.0 / w as f32, 1.0 / h as f32, w as f32, h as f32],
         };
-        let write_to_scratch = temporal && t.has_history;
+        let write_to_scratch = temporal_ready
+            && t.temporal.as_ref().map(|ts| ts.has_history).unwrap_or(false);
 
         unsafe {
             if !is_smaa {
@@ -2095,8 +2612,9 @@ impl VkSmaaPass {
                 device.cmd_draw(cmd, 3, 1, 0, 0);
                 device.cmd_end_render_pass(cmd);
             } else if let Some(blend_ds) = blend_ds {
-                // Pass 1: Edge detection -> edges_img (clear to 0)
-                begin_single_pass(
+                // Pass 1: Edge detection -> edges_img (clear color to 0, clear stencil to 0)
+                let clear_stencil = self.stencil_format.map(|_| 0u32);
+                begin_single_pass_clear_ds(
                     device,
                     cmd,
                     self.rp_edges,
@@ -2104,6 +2622,7 @@ impl VkSmaaPass {
                     w,
                     h,
                     Some([0.0, 0.0, 0.0, 0.0]),
+                    clear_stencil,
                 );
                 device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, edge_pipe);
                 device.cmd_bind_descriptor_sets(
@@ -2180,104 +2699,141 @@ impl VkSmaaPass {
                 device.cmd_end_render_pass(cmd);
             }
 
-            if temporal {
-                if write_to_scratch {
-                    begin_single_pass(device, cmd, rp_out, dst_fb, w, h, None);
-                    device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, pipe_temporal_out);
-                    device.cmd_bind_descriptor_sets(
-                        cmd,
-                        vk::PipelineBindPoint::GRAPHICS,
-                        self.pipe_layout_2,
-                        0,
-                        std::slice::from_ref(&t.temporal_ds),
-                        &[],
-                    );
-                    device.cmd_push_constants(
-                        cmd,
-                        self.pipe_layout_2,
-                        vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT,
-                        0,
-                        as_bytes(&metrics),
-                    );
-                    device.cmd_draw(cmd, 3, 1, 0, 0);
-                    device.cmd_end_render_pass(cmd);
-                }
-
-                // Copy dst_img -> history_img, then transition dst_img back to SHADER_READ_ONLY_OPTIMAL
-                let dst = vk::Image::from_raw(dst_img);
-                cmd_image_barrier(
-                    device,
-                    cmd,
-                    dst,
-                    vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
-                    vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
-                    vk::PipelineStageFlags::FRAGMENT_SHADER,
-                    vk::PipelineStageFlags::TRANSFER,
-                    vk::AccessFlags::SHADER_READ,
-                    vk::AccessFlags::TRANSFER_READ,
-                );
-                cmd_image_barrier(
-                    device,
-                    cmd,
-                    t.history_img.image,
-                    if t.has_history {
-                        vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL
+            if temporal_ready {
+                if let Some(ref mut ts) = t.temporal {
+                    if write_to_scratch {
+                        let prev = ts.history_idx;
+                        let cur = prev ^ 1;
+                        let mrt_fb = if let Some(pair) = ts.mrt_fbs.get(&dst_img) {
+                            Some(pair[cur])
+                        } else {
+                            let mk_fb = |hist_view: vk::ImageView| -> Option<vk::Framebuffer> {
+                                let atts = [dst_view, hist_view];
+                                device
+                                    .create_framebuffer(
+                                        &vk::FramebufferCreateInfo::default()
+                                            .render_pass(rp_temporal)
+                                            .attachments(&atts)
+                                            .width(w)
+                                            .height(h)
+                                            .layers(1),
+                                        None,
+                                    )
+                                    .ok()
+                            };
+                            if let Some(fb0) = mk_fb(ts.history_imgs[0].view) {
+                                if let Some(fb1) = mk_fb(ts.history_imgs[1].view) {
+                                    ts.mrt_fbs.insert(dst_img, [fb0, fb1]);
+                                    Some(if cur == 0 { fb0 } else { fb1 })
+                                } else {
+                                    device.destroy_framebuffer(fb0, None);
+                                    None
+                                }
+                            } else {
+                                None
+                            }
+                        };
+                        if let Some(mrt_fb) = mrt_fb {
+                            // Single MRT pass writes blended result to dst_img (loc 0) AND history_imgs[cur] (loc 1).
+                            // Eliminates the full-res cmd_copy_image DRAM readback and all TRANSFER barriers.
+                            begin_single_pass(device, cmd, rp_temporal, mrt_fb, w, h, None);
+                            device.cmd_bind_pipeline(
+                                cmd,
+                                vk::PipelineBindPoint::GRAPHICS,
+                                pipe_temporal_out,
+                            );
+                            device.cmd_bind_descriptor_sets(
+                                cmd,
+                                vk::PipelineBindPoint::GRAPHICS,
+                                self.pipe_layout_2,
+                                0,
+                                std::slice::from_ref(&ts.temporal_ds[prev]),
+                                &[],
+                            );
+                            device.cmd_push_constants(
+                                cmd,
+                                self.pipe_layout_2,
+                                vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT,
+                                0,
+                                as_bytes(&metrics),
+                            );
+                            device.cmd_draw(cmd, 3, 1, 0, 0);
+                            device.cmd_end_render_pass(cmd);
+                            ts.history_idx = cur;
+                        }
                     } else {
-                        vk::ImageLayout::UNDEFINED
-                    },
-                    vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-                    vk::PipelineStageFlags::FRAGMENT_SHADER,
-                    vk::PipelineStageFlags::TRANSFER,
-                    vk::AccessFlags::SHADER_READ,
-                    vk::AccessFlags::TRANSFER_WRITE,
-                );
-                let sub = vk::ImageSubresourceLayers {
-                    aspect_mask: vk::ImageAspectFlags::COLOR,
-                    mip_level: 0,
-                    base_array_layer: 0,
-                    layer_count: 1,
-                };
-                let region = vk::ImageCopy::default()
-                    .src_subresource(sub)
-                    .dst_subresource(sub)
-                    .extent(vk::Extent3D {
-                        width: w,
-                        height: h,
-                        depth: 1,
-                    });
-                device.cmd_copy_image(
-                    cmd,
-                    dst,
-                    vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
-                    t.history_img.image,
-                    vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-                    std::slice::from_ref(&region),
-                );
-                cmd_image_barrier(
-                    device,
-                    cmd,
-                    t.history_img.image,
-                    vk::ImageLayout::TRANSFER_DST_OPTIMAL,
-                    vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
-                    vk::PipelineStageFlags::TRANSFER,
-                    vk::PipelineStageFlags::FRAGMENT_SHADER,
-                    vk::AccessFlags::TRANSFER_WRITE,
-                    vk::AccessFlags::SHADER_READ,
-                );
-                cmd_image_barrier(
-                    device,
-                    cmd,
-                    dst,
-                    vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
-                    vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
-                    vk::PipelineStageFlags::TRANSFER,
-                    vk::PipelineStageFlags::FRAGMENT_SHADER,
-                    vk::AccessFlags::TRANSFER_READ,
-                    vk::AccessFlags::SHADER_READ,
-                );
-                t.has_history = true;
-            } else {
-                t.has_history = false;
+                        // First frame only: seed history_imgs[0] from dst_img.
+                        let dst = vk::Image::from_raw(dst_img);
+                        cmd_image_barrier(
+                            device,
+                            cmd,
+                            dst,
+                            vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+                            vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                            vk::PipelineStageFlags::FRAGMENT_SHADER,
+                            vk::PipelineStageFlags::TRANSFER,
+                            vk::AccessFlags::SHADER_READ,
+                            vk::AccessFlags::TRANSFER_READ,
+                        );
+                        cmd_image_barrier(
+                            device,
+                            cmd,
+                            ts.history_imgs[0].image,
+                            vk::ImageLayout::UNDEFINED,
+                            vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                            vk::PipelineStageFlags::FRAGMENT_SHADER,
+                            vk::PipelineStageFlags::TRANSFER,
+                            vk::AccessFlags::SHADER_READ,
+                            vk::AccessFlags::TRANSFER_WRITE,
+                        );
+                        let sub = vk::ImageSubresourceLayers {
+                            aspect_mask: vk::ImageAspectFlags::COLOR,
+                            mip_level: 0,
+                            base_array_layer: 0,
+                            layer_count: 1,
+                        };
+                        let region = vk::ImageCopy::default()
+                            .src_subresource(sub)
+                            .dst_subresource(sub)
+                            .extent(vk::Extent3D {
+                                width: w,
+                                height: h,
+                                depth: 1,
+                            });
+                        device.cmd_copy_image(
+                            cmd,
+                            dst,
+                            vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                            ts.history_imgs[0].image,
+                            vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                            std::slice::from_ref(&region),
+                        );
+                        cmd_image_barrier(
+                            device,
+                            cmd,
+                            ts.history_imgs[0].image,
+                            vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                            vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+                            vk::PipelineStageFlags::TRANSFER,
+                            vk::PipelineStageFlags::FRAGMENT_SHADER,
+                            vk::AccessFlags::TRANSFER_WRITE,
+                            vk::AccessFlags::SHADER_READ,
+                        );
+                        cmd_image_barrier(
+                            device,
+                            cmd,
+                            dst,
+                            vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                            vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+                            vk::PipelineStageFlags::TRANSFER,
+                            vk::PipelineStageFlags::FRAGMENT_SHADER,
+                            vk::AccessFlags::TRANSFER_READ,
+                            vk::AccessFlags::SHADER_READ,
+                        );
+                        ts.history_idx = 0;
+                        ts.has_history = true;
+                    }
+                }
             }
         }
     }
@@ -2300,6 +2856,9 @@ impl VkSmaaPass {
                 shared.device.destroy_pipeline(p, None);
             }
             for (_, rp) in self.rp_out_by_fmt.drain() {
+                shared.device.destroy_render_pass(rp, None);
+            }
+            for (_, rp) in self.rp_temporal_by_fmt.drain() {
                 shared.device.destroy_render_pass(rp, None);
             }
             shared.device.destroy_pipeline(self.pipe_fxaa_scratch, None);

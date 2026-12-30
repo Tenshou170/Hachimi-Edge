@@ -24,9 +24,14 @@ vec3 KarisAvg(vec3 a, vec3 b, vec3 c, vec3 d) {
     return (a * wa + b * wb + c * wc + d * wd) / max(wa + wb + wc + wd, 1e-4);
 }
 
+vec3 SrgbToLinear(vec3 c) {
+    c = max(c, vec3(0.0));
+    return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+}
+
 vec3 SoftThreshold(vec3 c, float thresh) {
     if (pc.manualSrgb > 0.5) {
-        c = pow(max(c, vec3(0.0)), vec3(2.2));
+        c = SrgbToLinear(c);
     }
     float knee = 0.16;
     vec3 soft = clamp(c - thresh + knee, 0.0, 2.0 * knee);
