@@ -8,7 +8,7 @@ MateChimi — кроссплатформенный мод улучшения и 
 > **Только поддерживаемые цели:** Цели Linux и Windows GNU/MinGW не поддерживаются. `build.rs` немедленно завершится ошибкой для этих целей с понятным сообщением, указывающим правильные команды.
 
 > [!NOTE]
-> Полный конвейер выпуска — включая установщик Windows и сборки Cellar — находится в [`.github/workflows/create_release.yml`](../.github/workflows/create_release.yml), это авторитетный справочник по созданию официальных артефактов. Рабочий процесс предоставляет параметры `build_main`, `build_plugins` и необязательный `plugin_tag`, публикуя сборки основного мода (`v<version>`) и официальных плагинов (`plugins-v<version>`) в виде отдельных релизов.
+> Полный конвейер выпуска — включая установщик Windows (`MateChimi-Installer`) — находится в [`.github/workflows/create_release.yml`](../.github/workflows/create_release.yml), это авторитетный справочник по созданию официальных артефактов. Рабочий процесс предоставляет параметры `build_main`, `build_plugins` и необязательный `plugin_tag`, публикуя сборки основного мода (`v<version>`) и официальных плагинов (`plugins-v<version>`) в виде отдельных релизов.
 
 ---
 
@@ -16,7 +16,7 @@ MateChimi — кроссплатформенный мод улучшения и 
 
 ```bash
 git clone https://github.com/Tenshou170/MateChimi.git
-cd Hachimi-Edge
+cd MateChimi
 ```
 
 

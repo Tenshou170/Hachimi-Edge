@@ -8,7 +8,7 @@ MateChimi는 Rust로 작성된 크로스 플랫폼 게임 개선 및 번역 모�
 > **지원 대상 한정:** Linux 및 Windows GNU/MinGW 대상은 지원되지 않습니다. 이 대상들을 사용하려 하면 `build.rs`가 올바른 명령을 알려주는 명확한 오류 메시지와 함께 즉시 실패합니다.
 
 > [!NOTE]
-> Windows 설치 프로그램과 Cellar 빌드를 포함한 전체 릴리스 파이프라인은 [`.github/workflows/create_release.yml`](../.github/workflows/create_release.yml)에 있으며, 이것이 공식 아티팩트가 생성되는 방식의 권위 있는 참고 자료입니다. 이 워크플로는 `build_main`, `build_plugins` 및 선택적 `plugin_tag` 입력을 제공하며, 메인 모드 빌드(`v<version>`)와 퍼스트파티 플러그인(`plugins-v<version>`)을 별도의 릴리스로 게시합니다.
+> Windows 설치 프로그램(`MateChimi-Installer`)을 포함한 전체 릴리스 파이프라인은 [`.github/workflows/create_release.yml`](../.github/workflows/create_release.yml)에 있으며, 이것이 공식 아티팩트가 생성되는 방식의 권위 있는 참고 자료입니다. 이 워크플로는 `build_main`, `build_plugins` 및 선택적 `plugin_tag` 입력을 제공하며, 메인 모드 빌드(`v<version>`)와 퍼스트파티 플러그인(`plugins-v<version>`)을 별도의 릴리스로 게시합니다.
 
 ---
 
@@ -16,7 +16,7 @@ MateChimi는 Rust로 작성된 크로스 플랫폼 게임 개선 및 번역 모�
 
 ```bash
 git clone https://github.com/Tenshou170/MateChimi.git
-cd Hachimi-Edge
+cd MateChimi
 ```
 
 

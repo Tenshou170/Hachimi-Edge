@@ -8,7 +8,7 @@ MateChimi adalah mod peningkatan dan terjemahan game lintas platform yang dituli
 > **Hanya target yang didukung:** Target Linux dan Windows GNU/MinGW tidak didukung. `build.rs` akan langsung gagal untuk target tersebut dengan pesan kesalahan yang jelas mengarah ke perintah yang benar.
 
 > [!NOTE]
-> Seluruh pipeline rilis — termasuk penginstal Windows dan build Cellar — ada di [`.github/workflows/create_release.yml`](../.github/workflows/create_release.yml), referensi resmi untuk cara artefak resmi dibuat. Workflow ini menyediakan input `build_main`, `build_plugins`, dan opsional `plugin_tag`, lalu menerbitkan build mod utama (`v<version>`) dan plugin pihak pertama (`plugins-v<version>`) sebagai rilis terpisah.
+> Seluruh pipeline rilis — termasuk penginstal Windows (`MateChimi-Installer`) — ada di [`.github/workflows/create_release.yml`](../.github/workflows/create_release.yml), referensi resmi untuk cara artefak resmi dibuat. Workflow ini menyediakan input `build_main`, `build_plugins`, dan opsional `plugin_tag`, lalu menerbitkan build mod utama (`v<version>`) dan plugin pihak pertama (`plugins-v<version>`) sebagai rilis terpisah.
 
 ---
 
@@ -16,7 +16,7 @@ MateChimi adalah mod peningkatan dan terjemahan game lintas platform yang dituli
 
 ```bash
 git clone https://github.com/Tenshou170/MateChimi.git
-cd Hachimi-Edge
+cd MateChimi
 ```
 
 

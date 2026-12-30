@@ -8,7 +8,7 @@ Ang MateChimi ay isang cross-platform na game enhancement at translation mod na 
 > **Mga suportadong target lang:** Hindi sinusuportahan ang mga Linux at Windows GNU/MinGW na target. Magha-hard fail agad ang `build.rs` sa mga target na iyon na may malinaw na mensaheng nagtuturo sa tamang mga command.
 
 > [!NOTE]
-> Ang buong release pipeline —kabilang ang Windows installer at mga Cellar build— ay nasa [`.github/workflows/create_release.yml`](../.github/workflows/create_release.yml), ang awtoritatibong sanggunian kung paano ginagawa ang mga opisyal na artifact. Naglalantad ang workflow ng mga input na `build_main`, `build_plugins`, at opsyonal na `plugin_tag`, at naglalathala ng mga build ng pangunahing mod (`v<version>`) at mga first-party plugin (`plugins-v<version>`) bilang magkahiwalay na release.
+> Ang buong release pipeline —kabilang ang Windows installer (`MateChimi-Installer`)— ay nasa [`.github/workflows/create_release.yml`](../.github/workflows/create_release.yml), ang awtoritatibong sanggunian kung paano ginagawa ang mga opisyal na artifact. Naglalantad ang workflow ng mga input na `build_main`, `build_plugins`, at opsyonal na `plugin_tag`, at naglalathala ng mga build ng pangunahing mod (`v<version>`) at mga first-party plugin (`plugins-v<version>`) bilang magkahiwalay na release.
 
 ---
 
@@ -16,7 +16,7 @@ Ang MateChimi ay isang cross-platform na game enhancement at translation mod na 
 
 ```bash
 git clone https://github.com/Tenshou170/MateChimi.git
-cd Hachimi-Edge
+cd MateChimi
 ```
 
 

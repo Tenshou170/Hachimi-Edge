@@ -8,7 +8,7 @@ MateChimi 是一個使用 Rust 編寫的跨平台遊戲增強與翻譯模組，�
 > **僅支援特定目標平台：** 不支援 Linux 或 Windows GNU/MinGW 目標。若嘗試使用這些目標，`build.rs` 會立即報錯並提示正確的構建命令。
 
 > [!NOTE]
-> 完整的發布流水線——包括 Windows 安裝器與 Cellar 構建——位於 [`.github/workflows/create_release.yml`](../.github/workflows/create_release.yml)，這是官方構建產物產生方式的權威參考。 該工作流提供 `build_main`、`build_plugins` 以及可選的 `plugin_tag` 輸入參數，並將主模組構建（`v<version>`）與第一方外掛（`plugins-v<version>`）作為獨立的 Release 發布。
+> 完整的發布流水線——包括 Windows 安裝器（`MateChimi-Installer`）——位於 [`.github/workflows/create_release.yml`](../.github/workflows/create_release.yml)，這是官方構建產物產生方式的權威參考。 該工作流提供 `build_main`、`build_plugins` 以及可選的 `plugin_tag` 輸入參數，並將主模組構建（`v<version>`）與第一方外掛（`plugins-v<version>`）作為獨立的 Release 發布。
 
 ---
 
@@ -16,7 +16,7 @@ MateChimi 是一個使用 Rust 編寫的跨平台遊戲增強與翻譯模組，�
 
 ```bash
 git clone https://github.com/Tenshou170/MateChimi.git
-cd Hachimi-Edge
+cd MateChimi
 ```
 
 

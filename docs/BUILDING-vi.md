@@ -8,7 +8,7 @@ MateChimi là mod cải thiện và dịch thuật game đa nền tảng viết 
 > **Chỉ hỗ trợ các đích được liệt kê:** Các đích Linux và Windows GNU/MinGW không được hỗ trợ. `build.rs` sẽ báo lỗi ngay lập tức với các đích đó kèm thông báo rõ ràng chỉ đến lệnh đúng.
 
 > [!NOTE]
-> Toàn bộ quy trình phát hành — bao gồm trình cài Windows và các bản build Cellar — nằm trong [`.github/workflows/create_release.yml`](../.github/workflows/create_release.yml), tài liệu tham chiếu chính thức về cách các sản phẩm chính thức được tạo ra. Quy trình cung cấp các đầu vào `build_main`, `build_plugins` và `plugin_tag` tùy chọn, phát hành các bản build mod chính (`v<version>`) và plugin chính chủ (`plugins-v<version>`) thành các release riêng biệt.
+> Toàn bộ quy trình phát hành — bao gồm trình cài Windows (`MateChimi-Installer`) — nằm trong [`.github/workflows/create_release.yml`](../.github/workflows/create_release.yml), tài liệu tham chiếu chính thức về cách các sản phẩm chính thức được tạo ra. Quy trình cung cấp các đầu vào `build_main`, `build_plugins` và `plugin_tag` tùy chọn, phát hành các bản build mod chính (`v<version>`) và plugin chính chủ (`plugins-v<version>`) thành các release riêng biệt.
 
 ---
 
@@ -16,7 +16,7 @@ MateChimi là mod cải thiện và dịch thuật game đa nền tảng viết 
 
 ```bash
 git clone https://github.com/Tenshou170/MateChimi.git
-cd Hachimi-Edge
+cd MateChimi
 ```
 
 

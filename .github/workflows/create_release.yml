@@ -121,7 +121,7 @@ jobs:
 
       - name: Build Installer
         run: |
-          git clone --depth 1 https://github.com/Tenshou170/MateChimi-Installer "$RUNNER_TEMP/Installer"
+          git clone --depth 1 --branch v1.0.0 https://github.com/Tenshou170/MateChimi-Installer "$RUNNER_TEMP/Installer"
           cargo xwin build --manifest-path "$RUNNER_TEMP/Installer/Cargo.toml" --target x86_64-pc-windows-msvc --target-dir "$RUNNER_TEMP/Installer/build" --release -p matechimi_launcher -p matechimi_payload -p matechimi_dmm_bridge --locked
           cp build/hachimi.dll "$RUNNER_TEMP/Installer/"
           cp "$RUNNER_TEMP/Installer/build/x86_64-pc-windows-msvc/release/matechimi_launcher.exe" "$RUNNER_TEMP/Installer/"

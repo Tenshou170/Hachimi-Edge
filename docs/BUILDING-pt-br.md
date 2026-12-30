@@ -8,7 +8,7 @@ O MateChimi é um mod de aprimoramento e tradução de jogos multiplataforma esc
 > **Apenas destinos suportados:** Os destinos Linux e Windows GNU/MinGW não são suportados. O `build.rs` falhará imediatamente para esses destinos com uma mensagem clara apontando para os comandos corretos.
 
 > [!NOTE]
-> O pipeline completo de lançamento — incluindo o instalador do Windows e as compilações do Cellar — está em [`.github/workflows/create_release.yml`](../.github/workflows/create_release.yml), a referência oficial de como os artefatos oficiais são produzidos. O fluxo de trabalho expõe as entradas `build_main`, `build_plugins` e a opcional `plugin_tag`, publicando os builds do mod principal (`v<version>`) e os plugins oficiais (`plugins-v<version>`) como lançamentos separados.
+> O pipeline completo de lançamento — incluindo o instalador do Windows (`MateChimi-Installer`) — está em [`.github/workflows/create_release.yml`](../.github/workflows/create_release.yml), a referência oficial de como os artefatos oficiais são produzidos. O fluxo de trabalho expõe as entradas `build_main`, `build_plugins` e a opcional `plugin_tag`, publicando os builds do mod principal (`v<version>`) e os plugins oficiais (`plugins-v<version>`) como lançamentos separados.
 
 ---
 
@@ -16,7 +16,7 @@ O MateChimi é um mod de aprimoramento e tradução de jogos multiplataforma esc
 
 ```bash
 git clone https://github.com/Tenshou170/MateChimi.git
-cd Hachimi-Edge
+cd MateChimi
 ```
 
 
