@@ -1166,7 +1166,17 @@ pub struct Config {
     #[serde(default)]
     pub aniso_level: crate::il2cpp::hook::UnityEngine_CoreModule::Texture::AnisoLevel,
     #[serde(default)]
+    pub mipmap_bias: f32,
+    #[serde(default = "Config::default_one_f32")]
+    pub mirror_res_scale: f32,
+    #[serde(default)]
     pub shadow_resolution: crate::il2cpp::hook::umamusume::CameraData::ShadowResolution,
+    #[serde(default)]
+    pub shadow_cascade_count: crate::il2cpp::hook::umamusume::CascadeShadow::ShadowCascadeCount,
+    #[serde(default)]
+    pub shadow_cascade_split: Option<f32>,
+    #[serde(default)]
+    pub force_additional_light_shadows: bool,
     #[serde(default)]
     pub graphics_quality: crate::il2cpp::hook::umamusume::GraphicSettings::GraphicsQuality,
     #[serde(default)]
