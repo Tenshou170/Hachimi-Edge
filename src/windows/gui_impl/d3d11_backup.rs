@@ -51,6 +51,7 @@ pub struct BackupState {
     pixel_shader_instances_count: u32,
 
     constant_buffer: Option<ID3D11Buffer>,
+    ps_constant_buffer: Option<ID3D11Buffer>,
     primitive_topology: D3D_PRIMITIVE_TOPOLOGY,
 
     index_buffer: Option<ID3D11Buffer>,
@@ -113,10 +114,14 @@ impl BackupState {
             Some(&mut self.geometry_shader_instances_count),
         );
 
-        // Vertex Shader parameters
+        // Vertex Shader & Pixel Shader constant buffers
         let mut constant_buffers = [None];
         ctx.VSGetConstantBuffers(0, Some(&mut constant_buffers));
         self.constant_buffer = constant_buffers[0].take();
+
+        let mut ps_constant_buffers = [None];
+        ctx.PSGetConstantBuffers(0, Some(&mut ps_constant_buffers));
+        self.ps_constant_buffer = ps_constant_buffers[0].take();
 
         // Input-Assembler parameters
         self.primitive_topology = ctx.IAGetPrimitiveTopology();
@@ -190,8 +195,9 @@ impl BackupState {
         }
         self.geometry_shader_instances.release();
 
-        // Vertex Shader parameters
+        // Vertex Shader & Pixel Shader constant buffers
         ctx.VSSetConstantBuffers(0, Some(&[self.constant_buffer.take()]));
+        ctx.PSSetConstantBuffers(0, Some(&[self.ps_constant_buffer.take()]));
 
         // Input-Assembler parameters
         ctx.IASetPrimitiveTopology(self.primitive_topology);

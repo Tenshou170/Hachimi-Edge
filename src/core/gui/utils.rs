@@ -55,6 +55,9 @@ pub struct LiveSliderCache {
     pub scene_manager_get_instance: usize,
     pub photo_check_field: usize,
     pub photo_library_field: usize,
+    // NowLoading overlay check — hide slider while loading screen is visible
+    pub now_loading_get_instance: usize,
+    pub now_loading_is_shown: usize,
 }
 
 #[cfg(target_os = "windows")]

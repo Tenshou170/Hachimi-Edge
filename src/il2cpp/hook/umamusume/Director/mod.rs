@@ -36,8 +36,13 @@ static mut CLASS: *mut Il2CppClass = null_mut();
 static ACTIVE_DIRECTOR: AtomicUsize = AtomicUsize::new(0);
 static IS_LIVE_PAUSED: AtomicBool = AtomicBool::new(false);
 static IS_LIVE_SCENE: AtomicBool = AtomicBool::new(false);
+static IS_LIVE_PLAY_STATE: AtomicBool = AtomicBool::new(false);
 static CURRENT_SONG_ID: AtomicI32 = AtomicI32::new(0);
 
+// Gallop.Live.Director.State enum (verified on both Steam and Android dumps)
+pub const STATE_LIVE_PLAY: i32 = 6;
+
+static mut _STATE_FIELD: *mut FieldInfo = null_mut();
 static mut _LIVECURRENTTIME_FIELD: *mut FieldInfo = null_mut();
 static mut _TRAINERCAMERAFOVRATE_FIELD: *mut FieldInfo = null_mut();
 static mut _TRAINERCAMERATARGETCAMERA_FIELD: *mut FieldInfo = null_mut();
@@ -91,8 +96,27 @@ pub fn is_live_paused() -> bool {
     IS_LIVE_PAUSED.load(Ordering::Acquire)
 }
 
+pub fn is_live_scene() -> bool {
+    IS_LIVE_SCENE.load(Ordering::Acquire)
+}
+
+pub fn is_live_play_state(this: *mut Il2CppObject) -> bool {
+    if this.is_null() {
+        return false;
+    }
+    unsafe {
+        if _STATE_FIELD.is_null() {
+            true
+        } else {
+            get_field_value::<i32>(this, _STATE_FIELD) == STATE_LIVE_PLAY
+        }
+    }
+}
+
 pub fn is_live_playing() -> bool {
-    IS_LIVE_SCENE.load(Ordering::Acquire) && !instance().is_null()
+    IS_LIVE_SCENE.load(Ordering::Acquire)
+        && IS_LIVE_PLAY_STATE.load(Ordering::Acquire)
+        && !instance().is_null()
 }
 
 pub fn class() -> *mut Il2CppClass {
@@ -119,6 +143,7 @@ pub fn clear_active() {
     ACTIVE_DIRECTOR.store(0, Ordering::Release);
     IS_LIVE_PAUSED.store(false, Ordering::Release);
     IS_LIVE_SCENE.store(false, Ordering::Release);
+    IS_LIVE_PLAY_STATE.store(false, Ordering::Release);
 }
 
 #[derive(Default, Copy, Clone, Serialize, Deserialize, Eq, PartialEq)]
@@ -246,6 +271,7 @@ extern "C" fn Awake(this: *mut Il2CppObject) {
     let music_id = GetPlaySongId(this);
     CURRENT_SONG_ID.store(music_id, Ordering::Release);
     IS_LIVE_SCENE.store(true, Ordering::Release);
+    IS_LIVE_PLAY_STATE.store(is_live_play_state(this), Ordering::Release);
     IS_LIVE_PAUSED.store(IsPauseLive(this), Ordering::Release);
 
     if is_trainer_live_director(this) && Hachimi::instance().config.load().trainer_live_landscape {
@@ -290,6 +316,7 @@ extern "C" fn ApplyTrainerCameraFov(this: *mut Il2CppObject) {
 
 fn alter_update_common(this: *mut Il2CppObject) {
     ACTIVE_DIRECTOR.store(this as usize, Ordering::Release);
+    IS_LIVE_PLAY_STATE.store(is_live_play_state(this), Ordering::Release);
     if is_trainer_live_director(this) && Hachimi::instance().config.load().trainer_live_landscape {
         let camera = get_MainCameraObject(this);
         if !camera.is_null() {
@@ -368,6 +395,7 @@ pub fn init(umamusume: *const Il2CppImage) {
         SET_DISPLAYMODE_ADDR = get_method_addr(Director, c"set_displayMode", 1);
         GETPLAYSONGID_ADDR = get_method_addr(Director, c"GetPlaySongId", 0);
 
+        _STATE_FIELD = get_field_from_name_opt(Director, c"_state").unwrap_or(null_mut());
         _LIVECURRENTTIME_FIELD = get_field_from_name(Director, c"_liveCurrentTime");
         _TRAINERCAMERAFOVRATE_FIELD =
             get_field_from_name_opt(Director, c"_trainerCameraFovRate").unwrap_or(null_mut());
