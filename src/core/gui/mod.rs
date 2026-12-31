@@ -739,6 +739,8 @@ impl Gui {
                 sm_get_instance,
                 photo_check_field,
                 photo_library_field,
+                nl_get_instance,
+                nl_is_shown,
             ) = {
                 let mut cache_guard = LIVE_SLIDER_CACHE.lock().unwrap_or_else(|e| e.into_inner());
                 let cache = cache_guard.get_or_insert_with(|| {
@@ -798,6 +800,23 @@ impl Gui {
                             ) as usize;
                     }
 
+                    if let Ok(nl_class) =
+                        crate::il2cpp::symbols::get_class(image, c"Gallop", c"NowLoading")
+                    {
+                        cache.now_loading_get_instance =
+                            crate::il2cpp::api::il2cpp_class_get_method_from_name(
+                                nl_class,
+                                c"get_Instance".as_ptr(),
+                                0,
+                            ) as usize;
+                        cache.now_loading_is_shown =
+                            crate::il2cpp::symbols::get_method_addr_cached(
+                                nl_class,
+                                c"IsShown",
+                                0,
+                            );
+                    }
+
                     cache
                 });
                 (
@@ -808,10 +827,34 @@ impl Gui {
                     cache.scene_manager_get_instance,
                     cache.photo_check_field,
                     cache.photo_library_field,
+                    cache.now_loading_get_instance,
+                    cache.now_loading_is_shown,
                 )
             };
             if get_instance_method == 0 || get_current_time_addr == 0 || get_total_time_addr == 0 {
+                IS_LIVE_SLIDER_ACTIVE.store(false, atomic::Ordering::Release);
                 return;
+            }
+
+            // Hide the slider while the "Now Loading..." overlay is shown
+            if nl_get_instance != 0 && nl_is_shown != 0 {
+                let nl_method = nl_get_instance as *const crate::il2cpp::types::MethodInfo;
+                let mut exc: *mut crate::il2cpp::types::Il2CppException = std::ptr::null_mut();
+                let nl = crate::il2cpp::api::il2cpp_runtime_invoke(
+                    nl_method,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    &mut exc,
+                );
+                if !nl.is_null() && exc.is_null() {
+                    let is_shown: extern "C" fn(*mut crate::il2cpp::types::Il2CppObject) -> bool =
+                        std::mem::transmute(nl_is_shown);
+                    if is_shown(nl) {
+                        IS_LIVE_SLIDER_ACTIVE.store(false, atomic::Ordering::Release);
+                        crate::core::live_utils::reset_live_drag_state();
+                        return;
+                    }
+                }
             }
 
             // Hide the slider when the in-game photo mode is active
@@ -870,6 +913,14 @@ impl Gui {
                 }
             };
             if director.is_null() {
+                IS_LIVE_SLIDER_ACTIVE.store(false, atomic::Ordering::Release);
+                crate::core::live_utils::reset_live_drag_state();
+                return;
+            }
+
+            if !crate::il2cpp::hook::umamusume::Director::is_live_play_state(director) {
+                IS_LIVE_SLIDER_ACTIVE.store(false, atomic::Ordering::Release);
+                crate::core::live_utils::reset_live_drag_state();
                 return;
             }
 
@@ -881,6 +932,7 @@ impl Gui {
             let mut current = get_current_time(director);
             let total = get_total_time(director);
             if total <= 0.0 {
+                IS_LIVE_SLIDER_ACTIVE.store(false, atomic::Ordering::Release);
                 return;
             }
 
@@ -1006,6 +1058,11 @@ impl Gui {
                                         crate::core::live_utils::move_live_playback(current);
                                     }
                                     if res.drag_stopped() {
+                                        crate::core::live_utils::end_live_drag();
+                                    } else if crate::core::live_utils::is_drag_in_progress()
+                                        && !res.dragged()
+                                        && !res.drag_started()
+                                    {
                                         crate::core::live_utils::end_live_drag();
                                     }
 
@@ -3098,6 +3155,7 @@ impl Gui {
             && self.notifications.is_empty()
             && self.windows.is_empty()
             && !IS_LIVE_SCENE.load(atomic::Ordering::Relaxed)
+            && !crate::il2cpp::hook::umamusume::Director::is_live_scene()
             && !Self::is_consuming_input_atomic()
             && !Self::is_gui_input_active_atomic()
             // These three are drawn unconditionally from run() (not gated behind

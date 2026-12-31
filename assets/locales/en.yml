@@ -199,6 +199,10 @@ config_editor:
   recommended_ui_scale: "Apply recommended UI scale"
 
   # ── Graphics ─────────────────────────────────────────────────────────────
+  graphics_section_performance: "Performance & Resolution"
+  graphics_section_aa_postfx: "Anti-Aliasing & Post-Processing"
+  graphics_section_shadows: "Shadows"
+  graphics_section_display: "Display & Window"
   target_fps: "Target FPS"
   target_fps_unfocused: "Target FPS when unfocused"
   virtual_resolution_multiplier: "Virtual resolution multiplier"
@@ -240,6 +244,11 @@ config_editor:
   force_orientation_mode: "Force orientation mode"
 
   # ── Gameplay ─────────────────────────────────────────────────────────────
+  gameplay_section_general: "General & Story"
+  gameplay_section_physics: "Physics"
+  gameplay_section_live: "Live Concerts"
+  gameplay_section_races: "Races"
+  gameplay_section_captions: "Captions"
   physics_update_mode: "Physics update mode"
   cyspring_mono_uncap_frame_scale: "CySpring Mono Frame Scale Uncap"
   cyspring_disable_native: "Force CySpring Mono path"
@@ -304,6 +313,9 @@ config_editor:
   caption_logging_tooltip: "When enabled, captions will be written to log output"
 
   # ── Advanced ─────────────────────────────────────────────────────────────
+  advanced_section_network: "Logging & Network"
+  advanced_section_localization: "Localization & Updates"
+  advanced_section_platform: "Platform & Integrations"
   enable_file_logging: "Enable file logging"
   enable_ipc: "Enable IPC"
   ipc_listen_all: "IPC listen all"

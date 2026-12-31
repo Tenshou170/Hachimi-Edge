@@ -97,12 +97,20 @@ pub fn toggle_live_pause() -> bool {
     true
 }
 
+pub fn is_drag_in_progress() -> bool {
+    DRAG_IN_PROGRESS.load(Ordering::Acquire)
+}
+
 pub fn begin_live_drag() {
+    if DRAG_IN_PROGRESS.swap(true, Ordering::AcqRel) {
+        return;
+    }
+
     let director = Director::instance();
     let was_paused = if director.is_null() {
         true
     } else {
-        Director::is_live_paused()
+        Director::IsPauseLive(director)
     };
 
     DRAG_WAS_PAUSED.store(was_paused, Ordering::Release);
@@ -114,24 +122,35 @@ pub fn begin_live_drag() {
             Director::PauseLive(director, true);
         }
     }
-
-    DRAG_IN_PROGRESS.store(true, Ordering::Release);
 }
 
 pub fn end_live_drag() {
-    let director = Director::instance();
-    let was_paused = !DRAG_WAS_PAUSED.load(Ordering::Acquire);
+    if !DRAG_IN_PROGRESS.swap(false, Ordering::AcqRel) {
+        return;
+    }
 
-    if !director.is_null() && was_paused {
+    let director = Director::instance();
+    let should_resume = !DRAG_WAS_PAUSED.swap(false, Ordering::AcqRel);
+
+    if !director.is_null() && should_resume {
         if let Some(lvc) = get_live_view_controller() {
-            LiveViewController::ResumeLive(lvc);
-        } else if !director.is_null() {
+            if LiveViewController::get__state(lvc) != 0 {
+                LiveViewController::ResumeLive(lvc);
+            }
+        }
+        // Fallback if LiveViewController wasn't present or its _state was already 0
+        // while the time controller / director remained paused.
+        if Director::IsPauseLive(director) {
+            let time_controller = Director::get_LiveTimeController(director);
+            if !time_controller.is_null() {
+                LiveTimeController::ResumeLive_TC(time_controller);
+            } else {
+                Director::PauseLive(director, false);
+            }
+        } else if Director::is_live_paused() {
             Director::PauseLive(director, false);
         }
     }
-
-    DRAG_IN_PROGRESS.store(false, Ordering::Release);
-    DRAG_WAS_PAUSED.store(false, Ordering::Release);
 }
 
 pub fn reset_live_drag_state() {
@@ -142,7 +161,8 @@ pub fn reset_live_drag_state() {
 unsafe fn process_playback(
     playback: &mut AudioPlayback,
     audio_ctrl_dict: *mut Il2CppObject,
-    target_time: f32
+    target_time: f32,
+    pause_after_seek: bool,
 ) {
     let dict_class = (*audio_ctrl_dict).klass();
     let get_item_method = match get_method_cached(dict_class, c"get_Item", 1) {
@@ -202,7 +222,7 @@ unsafe fn process_playback(
     if new_playback.id != 0 {
         CriAtomExPlayer::Update(player, new_playback);
 
-        CriAtomExPlayer::Pause(player, true);
+        CriAtomExPlayer::Pause(player, pause_after_seek);
 
         playback.criAtomExPlayback = new_playback;
 
@@ -218,8 +238,9 @@ pub fn move_live_playback(target_time: f32) {
     let was_paused = if dragging {
         true
     } else {
-        Director::is_live_paused()
+        Director::IsPauseLive(director)
     };
+    let pause_after_seek = dragging || was_paused;
 
     if !dragging && !was_paused {
         Director::PauseLive(director, true);
@@ -253,7 +274,7 @@ pub fn move_live_playback(target_time: f32) {
                 if !audio_ctrl_dict.is_null() {
                 let mut song_playback = AudioManager::get__songPlayback(audio_manager);
 
-                unsafe { process_playback(&mut song_playback, audio_ctrl_dict, target_time); }
+                unsafe { process_playback(&mut song_playback, audio_ctrl_dict, target_time, pause_after_seek); }
 
                 AudioManager::set__songPlayback(audio_manager, song_playback);
 
@@ -263,7 +284,7 @@ pub fn move_live_playback(target_time: f32) {
                     unsafe {
                         let slice = chara_playbacks.as_slice();
                         for i in 0..slice.len() {
-                            process_playback(&mut slice[i], audio_ctrl_dict, target_time);
+                            process_playback(&mut slice[i], audio_ctrl_dict, target_time, pause_after_seek);
                         }
                     }
                 }
