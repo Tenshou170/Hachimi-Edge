@@ -19,7 +19,7 @@ pub fn render(editor: &ConfigEditor, config: &mut crate::core::hachimi::Config, 
         ui,
         "graphics_section_performance",
         t!("config_editor.graphics_section_performance"),
-        true,
+        false,
         |ui| {
             ConfigEditor::list_tile_option_slider(ui, &t!("config_editor.target_fps"), &mut config.target_fps, 30..=240, 1.0, 0);
 
@@ -48,7 +48,7 @@ pub fn render(editor: &ConfigEditor, config: &mut crate::core::hachimi::Config, 
         ui,
         "graphics_section_aa_postfx",
         t!("config_editor.graphics_section_aa_postfx"),
-        true,
+        false,
         |ui| {
             ConfigEditor::list_tile_combo(ui, t!("config_editor.msaa"), "msaa", &mut config.msaa, &[
                 (MsaaQuality::Disabled, &t!("default")),

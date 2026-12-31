@@ -19,7 +19,7 @@ pub fn render(editor: &ConfigEditor, config: &mut crate::core::hachimi::Config, 
         ui,
         "gameplay_section_general",
         t!("config_editor.gameplay_section_general"),
-        true,
+        false,
         |ui| {
             ConfigEditor::list_tile_slider(ui, t!("config_editor.story_choice_auto_select_delay"), &mut config.story_choice_auto_select_delay, 0.1..=10.0, 0.05, 2);
             ConfigEditor::list_tile_slider(ui, t!("config_editor.story_text_speed_multiplier"), &mut config.story_tcps_multiplier, 0.1..=10.0, 0.1, 1);
