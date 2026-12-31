@@ -7,6 +7,7 @@ use egui_material3::*;
 use rust_i18n::t;
 use crate::core::capabilities::{self, Capability};
 use crate::il2cpp::hook::umamusume::CameraData::ShadowResolution;
+use crate::il2cpp::hook::umamusume::CascadeShadow::ShadowCascadeCount;
 use crate::il2cpp::hook::umamusume::GraphicSettings::{GraphicsQuality, MsaaQuality};
 use crate::il2cpp::hook::umamusume::StoryTimelineBg3DClipData::ShadowType3d;
 use crate::il2cpp::hook::Unity_RenderPipelines_Universal_Runtime::SoftShadowQuality;
@@ -92,6 +93,8 @@ pub fn render(editor: &ConfigEditor, config: &mut crate::core::hachimi::Config, 
                 (AnisoLevel::_2x, "2x"), (AnisoLevel::_4x, "4x"),
                 (AnisoLevel::_8x, "8x"), (AnisoLevel::_16x, "16x"),
             ]);
+            ConfigEditor::list_tile_slider_tip(ui, t!("config_editor.mipmap_bias"), &mut config.mipmap_bias, -2.0..=2.0, 0.1, 1, &t!("config_editor.mipmap_bias_tip"));
+            ConfigEditor::list_tile_slider_tip(ui, t!("config_editor.mirror_res_scale"), &mut config.mirror_res_scale, 0.25..=2.0, 0.25, 2, &t!("config_editor.mirror_res_scale_tip"));
         },
     );
 
@@ -107,34 +110,54 @@ pub fn render(editor: &ConfigEditor, config: &mut crate::core::hachimi::Config, 
                 // stack (see capabilities::Capability::UrpShadowPipeline). Elsewhere they
                 // would be controls that silently do nothing.
                 if capabilities::has(Capability::UrpShadowPipeline) {
-                    ConfigEditor::list_tile_combo(ui, t!("config_editor.shadow_resolution"), "shadow_resolution", &mut config.shadow_resolution, &[
+                    ConfigEditor::list_tile_combo_tip(ui, t!("config_editor.shadow_resolution"), "shadow_resolution", &mut config.shadow_resolution, &[
                         (ShadowResolution::Default, &t!("default")),
                         (ShadowResolution::_256, "256x"), (ShadowResolution::_512, "512x"),
                         (ShadowResolution::_1024, "1K"), (ShadowResolution::_2048, "2K"), (ShadowResolution::_4096, "4K"),
-                    ]);
+                    ], &t!("config_editor.shadow_resolution_tip"));
 
-                    ConfigEditor::list_tile_slider(ui, t!("config_editor.shadow_distance"), &mut config.shadow_distance, 0.0..=1000.0, 10.0, 0);
-                    ConfigEditor::list_tile_switch(ui, t!("config_editor.soft_shadows"), &mut config.soft_shadows, true);
-                    ConfigEditor::list_tile_combo(ui, t!("config_editor.soft_shadow_quality"), "soft_shadow_quality", &mut config.soft_shadow_quality, &[
+                    ConfigEditor::list_tile_combo_tip(ui, t!("config_editor.shadow_cascade_count"), "shadow_cascade_count", &mut config.shadow_cascade_count, &[
+                        (ShadowCascadeCount::Default, &t!("default")),
+                        (ShadowCascadeCount::_1, "1"),
+                        (ShadowCascadeCount::_2, "2"),
+                        (ShadowCascadeCount::_4, "4"),
+                    ], &t!("config_editor.shadow_cascade_count_tip"));
+                    ConfigEditor::list_tile_option_slider_tip(ui, &t!("config_editor.shadow_cascade_split"), &mut config.shadow_cascade_split, 0.05..=0.5, 0.01, 2, &t!("config_editor.shadow_cascade_split_tip"));
+                    ConfigEditor::list_tile_switch_tip(ui, t!("config_editor.force_additional_light_shadows"), &mut config.force_additional_light_shadows, true, &t!("config_editor.force_additional_light_shadows_tip"));
+
+                    let mut shadow_dist_opt = (config.shadow_distance > 0.0)
+                        .then_some(config.shadow_distance.clamp(16.0, 200.0));
+                    ConfigEditor::list_tile_option_slider_tip(
+                        ui,
+                        &t!("config_editor.shadow_distance"),
+                        &mut shadow_dist_opt,
+                        16.0..=200.0,
+                        1.0,
+                        0,
+                        &t!("config_editor.shadow_distance_tip"),
+                    );
+                    config.shadow_distance = shadow_dist_opt.unwrap_or(0.0);
+                    ConfigEditor::list_tile_switch_tip(ui, t!("config_editor.soft_shadows"), &mut config.soft_shadows, true, &t!("config_editor.soft_shadows_tip"));
+                    ConfigEditor::list_tile_combo_tip(ui, t!("config_editor.soft_shadow_quality"), "soft_shadow_quality", &mut config.soft_shadow_quality, &[
                         (SoftShadowQuality::UsePipelineSettings, &t!("default")),
                         (SoftShadowQuality::Low, &t!("low")),
                         (SoftShadowQuality::Medium, &t!("medium")),
                         (SoftShadowQuality::High, &t!("high")),
-                    ]);
+                    ], &t!("config_editor.soft_shadow_quality_tip"));
                     // Bias values are finicky — 0.1 steps with one decimal (0.4, not 0.45).
-                    ConfigEditor::list_tile_option_slider(ui, &t!("config_editor.shadow_depth_bias"), &mut config.shadow_depth_bias, 0.0..=5.0, 0.1, 1);
-                    ConfigEditor::list_tile_option_slider(ui, &t!("config_editor.shadow_normal_bias"), &mut config.shadow_normal_bias, 0.0..=10.0, 0.1, 1);
-                    ConfigEditor::list_tile_switch(ui, t!("config_editor.force_chara_shadows"), &mut config.force_chara_shadows, true);
+                    ConfigEditor::list_tile_option_slider_tip(ui, &t!("config_editor.shadow_depth_bias"), &mut config.shadow_depth_bias, 0.0..=5.0, 0.1, 1, &t!("config_editor.shadow_depth_bias_tip"));
+                    ConfigEditor::list_tile_option_slider_tip(ui, &t!("config_editor.shadow_normal_bias"), &mut config.shadow_normal_bias, 0.0..=10.0, 0.1, 1, &t!("config_editor.shadow_normal_bias_tip"));
+                    ConfigEditor::list_tile_switch_tip(ui, t!("config_editor.force_chara_shadows"), &mut config.force_chara_shadows, true, &t!("config_editor.force_chara_shadows_tip"));
                 }
 
                 if capabilities::has(Capability::StoryShadowType) {
-                    ConfigEditor::list_tile_combo(ui, t!("config_editor.story_shadow_type"), "story_shadow_type", &mut config.story_shadow_type, &[
+                    ConfigEditor::list_tile_combo_tip(ui, t!("config_editor.story_shadow_type"), "story_shadow_type", &mut config.story_shadow_type, &[
                         (ShadowType3d::Default, &t!("default")),
                         (ShadowType3d::None, "None"),
                         (ShadowType3d::CircleShadow, &t!("circle")),
                         (ShadowType3d::HardShadow, &t!("hard")),
                         (ShadowType3d::SoftShadow, &t!("soft")),
-                    ]);
+                    ], &t!("config_editor.story_shadow_type_tip"));
                 }
             },
         );

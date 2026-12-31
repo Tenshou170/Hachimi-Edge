@@ -317,6 +317,82 @@ impl ConfigEditor {
 
     // ── Private building block ────────────────────────────────────────────────
 
+    /// Renders a clickable/hoverable `?` info badge and displays an MD3 tooltip
+    /// while hovered (desktop) or toggled open by tap/click (mobile/touch).
+    fn info_badge(ui: &mut egui::Ui, id_key: &str, tooltip: &str) {
+        let id = ui.make_persistent_id(("info_tooltip_pin", id_key));
+        let mut pinned: bool = ui.ctx().data(|d| d.get_temp(id)).unwrap_or(false);
+        let badge_sz = 18.0;
+        let (rect, badge_resp) = ui.allocate_exact_size(
+            egui::vec2(badge_sz, badge_sz),
+            egui::Sense::click(),
+        );
+        let on_var = get_global_color("onSurfaceVariant");
+        let primary = get_global_color("primary");
+        let active = pinned || badge_resp.hovered();
+        let color = if active { primary } else { on_var.linear_multiply(0.75) };
+
+        if active {
+            ui.painter().circle_filled(
+                rect.center(),
+                badge_sz * 0.5,
+                primary.linear_multiply(0.14),
+            );
+        }
+        ui.painter().circle_stroke(
+            rect.center(),
+            badge_sz * 0.5 - 0.75,
+            egui::Stroke::new(1.1_f32, color),
+        );
+        let galley = ui.painter().layout_no_wrap(
+            "?".to_string(),
+            egui::FontId::proportional(11.0),
+            color,
+        );
+        ui.painter().galley(
+            rect.center() - galley.size() * 0.5,
+            galley,
+            color,
+        );
+
+        if badge_resp.clicked() {
+            pinned = !pinned;
+            ui.ctx().data_mut(|d| d.insert_temp(id, pinned));
+        } else if pinned && ui.input(|i| i.pointer.any_click()) && !badge_resp.hovered() {
+            pinned = false;
+            ui.ctx().data_mut(|d| d.insert_temp(id, false));
+        }
+
+        if badge_resp.hovered() || pinned {
+            egui_material3::MaterialTooltip::new(tooltip)
+                .position(egui_material3::TooltipPosition::Auto)
+                .max_width(260.0)
+                .show(ui, rect);
+        }
+    }
+
+    /// Renders a label with an optional inline `?` info tooltip badge.
+    fn label_row(ui: &mut egui::Ui, label: egui::WidgetText, tooltip: Option<&str>) {
+        if let Some(tip) = tooltip {
+            let key = label.text().to_owned();
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let avail = ui.available_width();
+                let label_w = (avail - 24.0).max(40.0);
+                ui.allocate_ui_with_layout(
+                    egui::vec2(label_w, 20.0),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| { ui.add(egui::Label::new(label).wrap()); },
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    Self::info_badge(ui, &key, tip);
+                });
+            });
+        } else {
+            ui.add(egui::Label::new(label).wrap());
+        }
+    }
+
     /// Renders just the label + switch horizontal row.
     /// No spacing, no separator — each public switch variant adds its own suffix.
     fn switch_row(
@@ -325,11 +401,24 @@ impl ConfigEditor {
         value: &mut bool,
         enabled: bool,
     ) -> egui::Response {
+        Self::switch_row_with_tooltip(ui, label, value, enabled, None)
+    }
+
+    fn switch_row_with_tooltip(
+        ui: &mut egui::Ui,
+        label: impl Into<egui::WidgetText>,
+        value: &mut bool,
+        enabled: bool,
+        tooltip: Option<&str>,
+    ) -> egui::Response {
+        let label = label.into();
+        let key = label.text().to_owned();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             let avail    = ui.available_width();
             let switch_w = 52.0;
-            let label_w  = (avail - switch_w - 8.0).max(40.0);
+            let badge_w  = if tooltip.is_some() { 24.0 } else { 0.0 };
+            let label_w  = (avail - switch_w - badge_w - 8.0).max(40.0);
 
             ui.allocate_ui_with_layout(
                 egui::vec2(label_w, LIST_TILE_H),
@@ -337,7 +426,11 @@ impl ConfigEditor {
                 |ui| { ui.add(egui::Label::new(label).wrap()); },
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add(MaterialSwitch::new(value).enabled(enabled))
+                let resp = ui.add(MaterialSwitch::new(value).enabled(enabled));
+                if let Some(tip) = tooltip {
+                    Self::info_badge(ui, &key, tip);
+                }
+                resp
             }).inner
         }).inner
     }
@@ -440,6 +533,24 @@ impl ConfigEditor {
         }).inner
     }
 
+    /// Boolean toggle row with a hover/tap `?` tooltip.
+    pub fn list_tile_switch_tip(
+        ui: &mut egui::Ui,
+        label: impl Into<egui::WidgetText>,
+        value: &mut bool,
+        enabled: bool,
+        tooltip: &str,
+    ) -> egui::Response {
+        let label = label.into();
+        if Self::row_filtered(label.text()) { return hidden_response(ui); }
+        Self::maybe_draw_category_header(ui);
+        ui.vertical(|ui| {
+            let resp = Self::switch_row_with_tooltip(ui, label, value, enabled, Some(tooltip));
+            ui.add_space(8.0);
+            resp
+        }).inner
+    }
+
     /// Slider row: label on top, full-width `MaterialSlider` + number field below.
     /// Ends with a consistent 8dp gap.
     pub fn list_tile_slider(
@@ -450,11 +561,36 @@ impl ConfigEditor {
         step: f64,
         decimals: usize,
     ) -> egui::Response {
+        Self::list_tile_slider_inner(ui, label, value, range, step, decimals, None)
+    }
+
+    /// Slider row with a hover/tap `?` tooltip.
+    pub fn list_tile_slider_tip(
+        ui: &mut egui::Ui,
+        label: impl Into<egui::WidgetText>,
+        value: &mut f32,
+        range: std::ops::RangeInclusive<f32>,
+        step: f64,
+        decimals: usize,
+        tooltip: &str,
+    ) -> egui::Response {
+        Self::list_tile_slider_inner(ui, label, value, range, step, decimals, Some(tooltip))
+    }
+
+    fn list_tile_slider_inner(
+        ui: &mut egui::Ui,
+        label: impl Into<egui::WidgetText>,
+        value: &mut f32,
+        range: std::ops::RangeInclusive<f32>,
+        step: f64,
+        decimals: usize,
+        tooltip: Option<&str>,
+    ) -> egui::Response {
         let label = label.into();
         if Self::row_filtered(label.text()) { return hidden_response(ui); }
         Self::maybe_draw_category_header(ui);
         ui.vertical(|ui| {
-            ui.add(egui::Label::new(label).wrap());
+            Self::label_row(ui, label, tooltip);
             let r = slider_with_input(ui, value, range, step, decimals);
             ui.add_space(8.0);
             r
@@ -470,11 +606,34 @@ impl ConfigEditor {
         value: &mut T,
         choices: &[(T, &str)],
     ) -> bool {
+        Self::list_tile_combo_inner(ui, label, id_child, value, choices, None)
+    }
+
+    /// Dropdown row with a hover/tap `?` tooltip.
+    pub fn list_tile_combo_tip<T: PartialEq + Copy>(
+        ui: &mut egui::Ui,
+        label: impl Into<egui::WidgetText>,
+        id_child: impl std::hash::Hash,
+        value: &mut T,
+        choices: &[(T, &str)],
+        tooltip: &str,
+    ) -> bool {
+        Self::list_tile_combo_inner(ui, label, id_child, value, choices, Some(tooltip))
+    }
+
+    fn list_tile_combo_inner<T: PartialEq + Copy>(
+        ui: &mut egui::Ui,
+        label: impl Into<egui::WidgetText>,
+        id_child: impl std::hash::Hash,
+        value: &mut T,
+        choices: &[(T, &str)],
+        tooltip: Option<&str>,
+    ) -> bool {
         let label = label.into();
         if Self::row_filtered(label.text()) { return false; }
         Self::maybe_draw_category_header(ui);
         ui.vertical(|ui| {
-            ui.add(egui::Label::new(label).wrap());
+            Self::label_row(ui, label, tooltip);
             let avail = ui.available_width();
             ui.data_mut(|d| d.insert_temp(egui::Id::new("grid_control_w"), avail));
             let changed = Gui::run_combo(ui, id_child, value, choices);
@@ -531,12 +690,37 @@ impl ConfigEditor {
         step: f64,
         decimals: usize,
     ) -> egui::Response {
+        Self::list_tile_option_slider_inner(ui, label, value, range, step, decimals, None)
+    }
+
+    /// Option-slider row with a hover/tap `?` tooltip.
+    pub fn list_tile_option_slider_tip<Num: egui::emath::Numeric>(
+        ui: &mut egui::Ui,
+        label: &str,
+        value: &mut Option<Num>,
+        range: RangeInclusive<Num>,
+        step: f64,
+        decimals: usize,
+        tooltip: &str,
+    ) -> egui::Response {
+        Self::list_tile_option_slider_inner(ui, label, value, range, step, decimals, Some(tooltip))
+    }
+
+    fn list_tile_option_slider_inner<Num: egui::emath::Numeric>(
+        ui: &mut egui::Ui,
+        label: &str,
+        value: &mut Option<Num>,
+        range: RangeInclusive<Num>,
+        step: f64,
+        decimals: usize,
+        tooltip: Option<&str>,
+    ) -> egui::Response {
         if Self::row_filtered(label) { return hidden_response(ui); }
         Self::maybe_draw_category_header(ui);
         ui.vertical(|ui| {
             let mut checked = value.is_some();
             // Use switch_row (no trailing gap) — the gap belongs at the end of the whole tile.
-            let sw_resp = Self::switch_row(ui, label, &mut checked, true);
+            let sw_resp = Self::switch_row_with_tooltip(ui, label, &mut checked, true, tooltip);
 
             if checked && value.is_none() {
                 *value = Some(*range.start());

@@ -69,6 +69,7 @@ pub mod GallopRenderer;
 #[cfg(any(target_os = "windows", target_os = "android"))]
 mod FinalBlitPass;
 mod MainLightShadowCasterPass;
+mod MirrorReflection;
 pub mod StoryTimelineBg3DClipData;
 pub mod DialogManager;
 mod CharacterHomeTopUI;
@@ -294,6 +295,7 @@ pub fn init() {
     #[cfg(any(target_os = "windows", target_os = "android"))]
     FinalBlitPass::init(image);
     MainLightShadowCasterPass::init(image);
+    MirrorReflection::init(image);
     TweenAnimationTimelineComponent::init(image);
     TweenAnimationTimelineData::init(image);
     TweenAnimationTimelineSheetData::init(image);
