@@ -206,6 +206,10 @@ config_editor:
   recommended_ui_scale: "권장 UI 배율 적용"
 
   # ── Graphics ─────────────────────────────────────────────────────────────
+  graphics_section_performance: "성능 및 해상도"
+  graphics_section_aa_postfx: "안티에일리어싱 및 후처리"
+  graphics_section_shadows: "그림자"
+  graphics_section_display: "화면 및 창"
   target_fps: "목표 프레임률"
   target_fps_unfocused: "비활성 상태일 때 목표 프레임률"
   virtual_resolution_multiplier: "가상 해상도 배율"
@@ -246,6 +250,11 @@ config_editor:
   force_orientation_mode: "화면 방향 강제 지정"
 
   # ── Gameplay ─────────────────────────────────────────────────────────────
+  gameplay_section_general: "일반 및 스토리"
+  gameplay_section_physics: "물리 엔진"
+  gameplay_section_live: "라이브 콘서트"
+  gameplay_section_races: "레이스"
+  gameplay_section_captions: "자막"
   physics_update_mode: "물리 엔진 업데이트 모드"
   cyspring_mono_uncap_frame_scale: "CySpring Mono 프레임 스케일 언캡"
   cyspring_disable_native: "CySpring Mono 경로 강제 사용"
@@ -310,6 +319,9 @@ config_editor:
   caption_logging_tooltip: "활성화하면 자막 텍스트가 출력됩니다"
 
   # ── Advanced ─────────────────────────────────────────────────────────────
+  advanced_section_network: "로그 및 네트워크"
+  advanced_section_localization: "현지화 및 업데이트"
+  advanced_section_platform: "플랫폼 및 연동"
   enable_file_logging: "파일 로그 활성화"
   enable_ipc: "IPC 활성화"
   ipc_listen_all: "IPC 모든 연결 허용"

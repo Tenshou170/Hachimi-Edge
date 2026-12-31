@@ -204,6 +204,10 @@ config_editor:
   recommended_ui_scale: "Применить рекомендуемый масштаб интерфейса"
 
   # ── Graphics ─────────────────────────────────────────────────────────────
+  graphics_section_performance: "Производительность и разрешение"
+  graphics_section_aa_postfx: "Сглаживание и постобработка"
+  graphics_section_shadows: "Тени"
+  graphics_section_display: "Экран и окно"
   target_fps: "Целевой FPS"
   target_fps_unfocused: "Целевой FPS при неактивном окне"
   virtual_resolution_multiplier: "Множитель виртуального разрешения"
@@ -244,6 +248,11 @@ config_editor:
   force_orientation_mode: "Принудительный режим ориентации"
 
   # ── Gameplay ─────────────────────────────────────────────────────────────
+  gameplay_section_general: "Общее и сюжет"
+  gameplay_section_physics: "Физика"
+  gameplay_section_live: "Концерты"
+  gameplay_section_races: "Забеги"
+  gameplay_section_captions: "Субтитры"
   physics_update_mode: "Режим обновления физики"
   cyspring_mono_uncap_frame_scale: "Неограниченный масштаб кадров CySpring Mono"
   cyspring_disable_native: "Принудительный путь CySpring Mono"
@@ -308,6 +317,9 @@ config_editor:
   caption_logging_tooltip: "Если включено, субтитры будут записываться в журнал"
 
   # ── Advanced ─────────────────────────────────────────────────────────────
+  advanced_section_network: "Журналирование и сеть"
+  advanced_section_localization: "Локализация и обновления"
+  advanced_section_platform: "Платформа и интеграции"
   enable_file_logging: "Включить журналирование в файл"
   enable_ipc: "Включить IPC"
   ipc_listen_all: "IPC: слушать везде"

@@ -208,6 +208,10 @@ config_editor:
   recommended_ui_scale: "Ilapat ang recommended na UI scale"
 
   # ── Graphics ─────────────────────────────────────────────────────────────
+  graphics_section_performance: "Performance at Resolution"
+  graphics_section_aa_postfx: "Anti-Aliasing at Post-Processing"
+  graphics_section_shadows: "Mga Anino"
+  graphics_section_display: "Display at Window"
   target_fps: "Target FPS"
   target_fps_unfocused: "Target FPS kung hindi aktibo ang window"
   virtual_resolution_multiplier: "Multiplier ng virtual resolution"
@@ -248,6 +252,11 @@ config_editor:
   force_orientation_mode: "Pilitin ang orientation mode"
 
   # ── Gameplay ─────────────────────────────────────────────────────────────
+  gameplay_section_general: "Pangkalahatan at Kwento"
+  gameplay_section_physics: "Physics"
+  gameplay_section_live: "Mga Live Concert"
+  gameplay_section_races: "Mga Karera"
+  gameplay_section_captions: "Mga Caption"
   physics_update_mode: "Mode ng pag-update ng physics"
   cyspring_mono_uncap_frame_scale: "Alisin ang limitasyon ng frame scale ng CySpring Mono"
   cyspring_disable_native: "Pilitin ang CySpring Mono path"
@@ -312,6 +321,9 @@ config_editor:
   caption_logging_tooltip: "Kapag naka-on, ilalagay ang mga caption sa log output"
 
   # ── Advanced ─────────────────────────────────────────────────────────────
+  advanced_section_network: "Logging at Network"
+  advanced_section_localization: "Localization at Mga Update"
+  advanced_section_platform: "Platform at Mga Integrasyon"
   enable_file_logging: "I-enable ang logging sa file"
   enable_ipc: "I-enable ang IPC"
   ipc_listen_all: "IPC listen all"

@@ -207,6 +207,10 @@ config_editor:
   recommended_ui_scale: "Aplicar escala de UI recomendada"
 
   # ── Graphics ─────────────────────────────────────────────────────────────
+  graphics_section_performance: "Rendimiento y resolución"
+  graphics_section_aa_postfx: "Antialiasing y posprocesado"
+  graphics_section_shadows: "Sombras"
+  graphics_section_display: "Pantalla y ventana"
   target_fps: "FPS objetivo"
   target_fps_unfocused: "FPS objetivo cuando la ventana no está activa"
   virtual_resolution_multiplier: "Multiplicador de resolución virtual"
@@ -247,6 +251,11 @@ config_editor:
   force_orientation_mode: "Forzar modo de orientación"
 
   # ── Gameplay ─────────────────────────────────────────────────────────────
+  gameplay_section_general: "General e historia"
+  gameplay_section_physics: "Físicas"
+  gameplay_section_live: "Conciertos en vivo"
+  gameplay_section_races: "Carreras"
+  gameplay_section_captions: "Subtítulos"
   physics_update_mode: "Modo de actualización de físicas"
   cyspring_mono_uncap_frame_scale: "Desbloquear escala de fotogramas CySpring Mono"
   cyspring_disable_native: "Forzar ruta Mono de CySpring"
@@ -311,6 +320,9 @@ config_editor:
   caption_logging_tooltip: "Si está activado, los subtítulos se escribirán en el registro"
 
   # ── Advanced ─────────────────────────────────────────────────────────────
+  advanced_section_network: "Registro y red"
+  advanced_section_localization: "Localización y actualizaciones"
+  advanced_section_platform: "Plataforma e integraciones"
   enable_file_logging: "Guardar registro en un archivo"
   enable_ipc: "Habilitar IPC"
   ipc_listen_all: "IPC escuchar todo"

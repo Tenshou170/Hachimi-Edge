@@ -199,6 +199,10 @@ config_editor:
   recommended_ui_scale: "推奨UIスケールを適用"
 
   # ── グラフィック ──────────────────────────────────────────────────────
+  graphics_section_performance: "パフォーマンスと解像度"
+  graphics_section_aa_postfx: "アンチエイリアスとポストプロセス"
+  graphics_section_shadows: "シャドウ"
+  graphics_section_display: "ディスプレイとウィンドウ"
   target_fps: "目標FPS"
   target_fps_unfocused: "非フォーカス時の目標FPS"
   virtual_resolution_multiplier: "仮想解像度の倍率"
@@ -239,6 +243,11 @@ config_editor:
   force_orientation_mode: "画面の向きを強制"
 
   # ── ゲームプレイ ──────────────────────────────────────────────────────
+  gameplay_section_general: "一般とストーリー"
+  gameplay_section_physics: "物理演算"
+  gameplay_section_live: "ライブコンサート"
+  gameplay_section_races: "レース"
+  gameplay_section_captions: "キャプション"
   physics_update_mode: "物理演算の更新モード"
   cyspring_mono_uncap_frame_scale: "CySpring Mono フレームスケールの上限解除"
   cyspring_disable_native: "CySpring Mono パスを強制"
@@ -303,6 +312,9 @@ config_editor:
   caption_logging_tooltip: "有効にすると、キャプションのテキストがログに出力されます"
 
   # ── 詳細 ──────────────────────────────────────────────────────────────
+  advanced_section_network: "ログとネットワーク"
+  advanced_section_localization: "ローカライズと更新"
+  advanced_section_platform: "プラットフォームと連携"
   enable_file_logging: "ファイルログを有効化"
   enable_ipc: "IPC を有効化"
   ipc_listen_all: "IPC ですべてのインターフェースで待ち受け"

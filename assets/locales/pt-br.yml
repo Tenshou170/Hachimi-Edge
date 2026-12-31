@@ -205,6 +205,10 @@ config_editor:
   recommended_ui_scale: "Aplicar escala de UI recomendada"
 
   # ── Graphics ─────────────────────────────────────────────────────────────
+  graphics_section_performance: "Desempenho e resolução"
+  graphics_section_aa_postfx: "Antisserrilhamento e pós-processamento"
+  graphics_section_shadows: "Sombras"
+  graphics_section_display: "Tela e janela"
   target_fps: "FPS alvo"
   target_fps_unfocused: "FPS alvo com a janela fora de foco"
   virtual_resolution_multiplier: "Multiplicador virtual de resolução"
@@ -245,6 +249,11 @@ config_editor:
   force_orientation_mode: "Forçar modo de orientação"
 
   # ── Gameplay ─────────────────────────────────────────────────────────────
+  gameplay_section_general: "Geral e história"
+  gameplay_section_physics: "Física"
+  gameplay_section_live: "Shows ao vivo"
+  gameplay_section_races: "Corridas"
+  gameplay_section_captions: "Legendas"
   physics_update_mode: "Modo de atualização das físicas"
   cyspring_mono_uncap_frame_scale: "Desbloquear escala de quadros CySpring Mono"
   cyspring_disable_native: "Forçar caminho Mono do CySpring"
@@ -309,6 +318,9 @@ config_editor:
   caption_logging_tooltip: "Quando ativado, as legendas serão escritas no log"
 
   # ── Advanced ─────────────────────────────────────────────────────────────
+  advanced_section_network: "Registro e rede"
+  advanced_section_localization: "Localização e atualizações"
+  advanced_section_platform: "Plataforma e integrações"
   enable_file_logging: "Habilitar arquivo de registro"
   enable_ipc: "Habilitar IPC"
   ipc_listen_all: "IPC: Escutar todas as interfaces"

@@ -205,6 +205,10 @@ config_editor:
   recommended_ui_scale: "Terapkan skala UI yang disarankan"
 
   # ── Graphics ─────────────────────────────────────────────────────────────
+  graphics_section_performance: "Performa & Resolusi"
+  graphics_section_aa_postfx: "Anti-Aliasing & Pascapemrosesan"
+  graphics_section_shadows: "Bayangan"
+  graphics_section_display: "Tampilan & Jendela"
   target_fps: "Target FPS"
   target_fps_unfocused: "Target FPS saat jendela tidak aktif"
   virtual_resolution_multiplier: "Kelipatan resolusi virtual"
@@ -245,6 +249,11 @@ config_editor:
   force_orientation_mode: "Paksa mode orientasi"
 
   # ── Gameplay ─────────────────────────────────────────────────────────────
+  gameplay_section_general: "Umum & Cerita"
+  gameplay_section_physics: "Fisika"
+  gameplay_section_live: "Konser Live"
+  gameplay_section_races: "Balapan"
+  gameplay_section_captions: "Subtitle"
   physics_update_mode: "Mode update fisik"
   cyspring_mono_uncap_frame_scale: "Hapus Batas Skala Frame CySpring Mono"
   cyspring_disable_native: "Paksa jalur CySpring Mono"
@@ -309,6 +318,9 @@ config_editor:
   caption_logging_tooltip: "Saat diaktifkan, subtitle akan ditulis ke output log"
 
   # ── Advanced ─────────────────────────────────────────────────────────────
+  advanced_section_network: "Logging & Jaringan"
+  advanced_section_localization: "Lokalisasi & Pembaruan"
+  advanced_section_platform: "Platform & Integrasi"
   enable_file_logging: "Nyalakan logging file"
   enable_ipc: "Nyalakan IPC"
   ipc_listen_all: "Buka IPC listen-all"

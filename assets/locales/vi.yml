@@ -201,6 +201,10 @@ config_editor:
   recommended_ui_scale: "Áp dụng tỉ lệ giao diện được đề xuất"
 
   # ── Graphics ─────────────────────────────────────────────────────────────
+  graphics_section_performance: "Hiệu năng & Độ phân giải"
+  graphics_section_aa_postfx: "Khử răng cưa & Hậu kỳ"
+  graphics_section_shadows: "Bóng đổ"
+  graphics_section_display: "Hiển thị & Cửa sổ"
   target_fps: "Đặt FPS"
   target_fps_unfocused: "FPS mục tiêu khi cửa sổ không hoạt động"
   virtual_resolution_multiplier: "Số nhân độ phân giải ảo"
@@ -241,6 +245,11 @@ config_editor:
   force_orientation_mode: "Bắt buộc chế độ hướng màn hình"
 
   # ── Gameplay ─────────────────────────────────────────────────────────────
+  gameplay_section_general: "Chung & Cốt truyện"
+  gameplay_section_physics: "Vật lý"
+  gameplay_section_live: "Hòa nhạc trực tiếp"
+  gameplay_section_races: "Đua"
+  gameplay_section_captions: "Phụ đề"
   physics_update_mode: "Chế độ vật lý"
   cyspring_mono_uncap_frame_scale: "Bỏ giới hạn tỷ lệ khung CySpring Mono"
   cyspring_disable_native: "Buộc dùng đường dẫn CySpring Mono"
@@ -305,6 +314,9 @@ config_editor:
   caption_logging_tooltip: "Khi bật, phụ đề sẽ được ghi vào đầu ra nhật ký"
 
   # ── Advanced ─────────────────────────────────────────────────────────────
+  advanced_section_network: "Nhật ký & Mạng"
+  advanced_section_localization: "Bản địa hóa & Cập nhật"
+  advanced_section_platform: "Nền tảng & Tích hợp"
   enable_file_logging: "Bật ghi nhật ký tệp"
   enable_ipc: "Bật IPC"
   ipc_listen_all: "IPC listen all"

@@ -205,6 +205,10 @@ config_editor:
   recommended_ui_scale: "套用建議的介面縮放比例"
 
   # ── Graphics ─────────────────────────────────────────────────────────────
+  graphics_section_performance: "效能與解析度"
+  graphics_section_aa_postfx: "反鋸齒與後處理"
+  graphics_section_shadows: "陰影"
+  graphics_section_display: "顯示與視窗"
   target_fps: "目標 FPS"
   target_fps_unfocused: "遊戲背景時目標 FPS"
   virtual_resolution_multiplier: "虛擬解析度倍率"
@@ -245,6 +249,11 @@ config_editor:
   force_orientation_mode: "螢幕方向鎖定模式"
 
   # ── Gameplay ─────────────────────────────────────────────────────────────
+  gameplay_section_general: "一般與劇情"
+  gameplay_section_physics: "物理效果"
+  gameplay_section_live: "演唱會"
+  gameplay_section_races: "比賽"
+  gameplay_section_captions: "字幕"
   physics_update_mode: "物理引擎更新模式"
   cyspring_mono_uncap_frame_scale: "CySpring Mono 幀率縮放解鎖"
   cyspring_disable_native: "強制 CySpring Mono 路徑"
@@ -309,6 +318,9 @@ config_editor:
   caption_logging_tooltip: "啟用後，字幕會寫入記錄輸出"
 
   # ── Advanced ─────────────────────────────────────────────────────────────
+  advanced_section_network: "記錄與網路"
+  advanced_section_localization: "在地化與更新"
+  advanced_section_platform: "平台與整合"
   enable_file_logging: "啟用檔案記錄"
   enable_ipc: "啟用 IPC"
   ipc_listen_all: "IPC 監聽所有位址"

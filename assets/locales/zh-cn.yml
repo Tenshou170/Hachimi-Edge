@@ -205,6 +205,10 @@ config_editor:
   recommended_ui_scale: "应用推荐的界面缩放比例"
 
   # ── Graphics ─────────────────────────────────────────────────────────────
+  graphics_section_performance: "性能与分辨率"
+  graphics_section_aa_postfx: "抗锯齿与后处理"
+  graphics_section_shadows: "阴影"
+  graphics_section_display: "显示与窗口"
   target_fps: "目标帧率"
   target_fps_unfocused: "游戏后台时目标 FPS"
   virtual_resolution_multiplier: "分辨率缩放倍数"
@@ -245,6 +249,11 @@ config_editor:
   force_orientation_mode: "屏幕方向锁定模式"
 
   # ── Gameplay ─────────────────────────────────────────────────────────────
+  gameplay_section_general: "常规与剧情"
+  gameplay_section_physics: "物理效果"
+  gameplay_section_live: "演唱会"
+  gameplay_section_races: "比赛"
+  gameplay_section_captions: "字幕"
   physics_update_mode: "物理引擎更新模式"
   cyspring_mono_uncap_frame_scale: "CySpring Mono 帧率缩放解锁"
   cyspring_disable_native: "强制 CySpring Mono 路径"
@@ -309,6 +318,9 @@ config_editor:
   caption_logging_tooltip: "启用后，字幕将被写入日志输出"
 
   # ── Advanced ─────────────────────────────────────────────────────────────
+  advanced_section_network: "日志与网络"
+  advanced_section_localization: "本地化与更新"
+  advanced_section_platform: "平台与集成"
   enable_file_logging: "记录日志"
   enable_ipc: "启用 IPC"
   ipc_listen_all: "IPC 监听所有地址"
