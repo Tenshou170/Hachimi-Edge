@@ -1915,7 +1915,7 @@ dependencies = [
 
 [[package]]
 name = "hachimi"
-version = "0.35.0"
+version = "0.36.0"
 dependencies = [
  "android_logger",
  "arc-swap",
