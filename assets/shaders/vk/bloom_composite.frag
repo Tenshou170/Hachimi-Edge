@@ -10,6 +10,11 @@ layout(push_constant) uniform PushConstants {
 layout(location = 0) in vec2 v_uv;
 layout(location = 0) out vec4 fragColor;
 
+vec3 LinearToSrgb(vec3 c) {
+    c = clamp(c, 0.0, 1.0);
+    return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
+}
+
 void main() {
     vec2 ts = pc.texelSize;
     vec2 uv = v_uv;
@@ -34,7 +39,7 @@ void main() {
     o += (g + h + l + m) * 0.03125;
     vec3 bloom = clamp(o * 0.52, 0.0, 1.0);
     if (pc.manualSrgb > 0.5) {
-        bloom = pow(bloom, vec3(1.0 / 2.2));
+        bloom = LinearToSrgb(bloom);
     }
     fragColor = vec4(bloom, 0.0);
 }

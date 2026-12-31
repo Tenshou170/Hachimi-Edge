@@ -27,6 +27,9 @@ use crate::{
     },
 };
 
+#[cfg(target_os = "android")]
+use crate::il2cpp::api::{il2cpp_field_set_value, il2cpp_field_set_value_object};
+
 #[repr(C)]
 #[derive(Copy, Clone, Default)]
 struct RenderTargetIdentifier {
@@ -79,6 +82,8 @@ static mut OFF_BLOOM_INTENSITY: usize = usize::MAX;
 static mut OFF_BLOOM_BLUR_SIZE: usize = usize::MAX;
 
 static mut RENDER_TEXTURE_FIELD: *mut FieldInfo = std::ptr::null_mut();
+#[cfg(target_os = "android")]
+static mut DELAY_RELEASE_FIELD: *mut FieldInfo = std::ptr::null_mut();
 static mut IS_DEPTH_ONLY_FIELD: *mut FieldInfo = std::ptr::null_mut();
 
 static mut RT_CLASS: *mut Il2CppClass = std::ptr::null_mut();
@@ -86,6 +91,9 @@ static mut RT_CTOR_ADDR: usize = 0;
 static mut RT_CREATE_ADDR: usize = 0;
 static mut RT_IS_CREATED_ADDR: usize = 0;
 static mut RT_RELEASE_ADDR: usize = 0;
+#[cfg(target_os = "android")]
+static mut RT_RELEASE_TEMP_ADDR: usize = 0;
+static mut TIME_GET_FRAME_COUNT_ADDR: usize = 0;
 static mut OBJ_SET_HIDE_FLAGS_ADDR: usize = 0;
 static mut RTI_CTOR_TEX_ADDR: usize = 0;
 static mut CMD_CLASS: *mut Il2CppClass = std::ptr::null_mut();
@@ -99,8 +107,6 @@ static mut GET_NATIVE_TEXTURE_PTR_ADDR: usize = 0;
 
 static SRC_RTS: Lazy<Mutex<Vec<ScratchRt>>> = Lazy::new(|| Mutex::new(Vec::with_capacity(4)));
 static DST_RTS: Lazy<Mutex<Vec<ScratchRt>>> = Lazy::new(|| Mutex::new(Vec::with_capacity(4)));
-#[cfg(target_os = "android")]
-static SMAA_SRC_RTS: Lazy<Mutex<Vec<ScratchRt>>> = Lazy::new(|| Mutex::new(Vec::with_capacity(4)));
 #[cfg(target_os = "android")]
 static SMAA_DST_RTS: Lazy<Mutex<Vec<ScratchRt>>> = Lazy::new(|| Mutex::new(Vec::with_capacity(4)));
 static RETIRED_RTS: Lazy<Mutex<VecDeque<GCHandle>>> =
@@ -116,6 +122,8 @@ static SMAA_JOB_QUEUE: Lazy<Mutex<VecDeque<SmaaJob>>> =
 
 static CUR_FRAME_MAX_AREA: AtomicU64 = AtomicU64::new(0);
 static PREV_FRAME_MAX_AREA: AtomicU64 = AtomicU64::new(0);
+static LAST_AREA_FRAME: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+static LAST_SMAA_FRAME: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
 static WAS_SMAA_ENABLED: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
@@ -240,6 +248,15 @@ fn ensure_scratch_rt(
     width: i32,
     height: i32,
 ) -> Option<(RenderTargetIdentifier, usize)> {
+    let (rti, ptr, _) = ensure_scratch_rt_obj(pool, width, height)?;
+    Some((rti, ptr))
+}
+
+fn ensure_scratch_rt_obj(
+    pool: &Mutex<Vec<ScratchRt>>,
+    width: i32,
+    height: i32,
+) -> Option<(RenderTargetIdentifier, usize, *mut Il2CppObject)> {
     let mut guard = pool.lock().ok()?;
     let mut i = 0;
     while i < guard.len() {
@@ -262,7 +279,7 @@ fn ensure_scratch_rt(
                 unsafe { std::mem::transmute(GET_NATIVE_TEXTURE_PTR_ADDR) };
             let ptr = get_native(obj);
             if ptr != 0 {
-                return Some((guard[i].rti, ptr));
+                return Some((guard[i].rti, ptr, obj));
             }
             let dead = guard.remove(i);
             retire_rt(dead.handle);
@@ -323,7 +340,7 @@ fn ensure_scratch_rt(
             width,
             height,
         });
-        Some((rti, native_ptr))
+        Some((rti, native_ptr, rt))
     }
 }
 
@@ -367,16 +384,20 @@ fn replace_bloom_texture(
         let mut src_h_px = src_h.height.max(256);
         #[cfg(target_os = "android")]
         {
-            // Cap short side to 960px on mobile to avoid excessive TBDR bandwidth at 2x/4x render scale
+            // Cap short side to 720px on mobile to avoid excessive TBDR bandwidth
             let short_side = src_w.min(src_h_px);
-            if short_side > 960 {
-                let scale = 960.0 / short_side as f32;
+            if short_side > 720 {
+                let scale = 720.0 / short_side as f32;
                 src_w = ((src_w as f32 * scale) as i32).max(256);
                 src_h_px = ((src_h_px as f32 * scale) as i32).max(256);
             }
         }
-        let dst_w = src_w;
-        let dst_h = src_h_px;
+        #[cfg(target_os = "windows")]
+        let (dst_w, dst_h) = (src_w, src_h_px);
+        // On Android, match mip[0] resolution (half-res of capped source) so composite &
+        // Cygames's full-screen _BloomTex read don't waste 4x bandwidth upscaling low-frequency glow.
+        #[cfg(target_os = "android")]
+        let (dst_w, dst_h) = ((src_w / 2).max(1), (src_h_px / 2).max(1));
 
         let Some((src_rti, src_ptr)) = ensure_scratch_rt(&SRC_RTS, src_w, src_h_px) else {
             return;
@@ -460,14 +481,34 @@ extern "C" fn FinalBlitExecute(
     mut context: usize,
     rendering_data: *mut Il2CppObject,
 ) {
-    let cur = CUR_FRAME_MAX_AREA.swap(0, Ordering::AcqRel);
-    if cur > 0 {
-        PREV_FRAME_MAX_AREA.store(cur, Ordering::Release);
+    let frame_count = unsafe {
+        if TIME_GET_FRAME_COUNT_ADDR != 0 {
+            let get_fc: extern "C" fn() -> i32 = std::mem::transmute(TIME_GET_FRAME_COUNT_ADDR);
+            get_fc()
+        } else {
+            -1
+        }
+    };
+    if frame_count >= 0 {
+        let prev_fc = LAST_AREA_FRAME.swap(frame_count, Ordering::AcqRel);
+        if prev_fc != frame_count {
+            let cur = CUR_FRAME_MAX_AREA.swap(0, Ordering::AcqRel);
+            if cur > 0 {
+                PREV_FRAME_MAX_AREA.store(cur, Ordering::Release);
+            }
+        }
+    } else {
+        let cur = CUR_FRAME_MAX_AREA.swap(0, Ordering::AcqRel);
+        if cur > 0 {
+            PREV_FRAME_MAX_AREA.store(cur, Ordering::Release);
+        }
     }
 
     let (quality, temporal) = get_smaa_config();
     let active = quality != SmaaQuality::Off;
     let was_active = WAS_SMAA_ENABLED.swap(active, Ordering::AcqRel);
+    #[cfg(target_os = "android")]
+    let mut swapped_rt: Option<(*mut Il2CppObject, bool)> = None;
 
     if (active || was_active)
         && !this.is_null()
@@ -496,7 +537,12 @@ extern "C" fn FinalBlitExecute(
                 let area = (w as u64) * (h as u64);
                 let cur_max = CUR_FRAME_MAX_AREA.fetch_max(area, Ordering::AcqRel).max(area);
                 let ref_area = cur_max.max(PREV_FRAME_MAX_AREA.load(Ordering::Acquire));
-                if area * 2 >= ref_area {
+                let already_ran_frame =
+                    frame_count >= 0 && LAST_SMAA_FRAME.load(Ordering::Acquire) == frame_count;
+                if area * 2 >= ref_area && !already_ran_frame {
+                    if frame_count >= 0 {
+                        LAST_SMAA_FRAME.store(frame_count, Ordering::Release);
+                    }
                     #[cfg(target_os = "windows")]
                     if unsafe { CMD_ISSUE_PLUGIN_EVENT_ADDR != 0 } {
                         let get_native: extern "C" fn(*mut Il2CppObject) -> usize =
@@ -558,35 +604,63 @@ extern "C" fn FinalBlitExecute(
                                         *const RenderTargetIdentifier,
                                     ) = std::mem::transmute(CMD_BLIT_RTI_RTI_ADDR);
 
-                                    if use_vk {
-                                        if let (
-                                            Some((smaa_src_rti, smaa_src_ptr)),
-                                            Some((smaa_dst_rti, smaa_dst_ptr)),
-                                        ) = (
-                                            ensure_scratch_rt(&SMAA_SRC_RTS, w, h),
-                                            ensure_scratch_rt(&SMAA_DST_RTS, w, h),
-                                        ) {
-                                            blit(cmd, &scene_rti, &smaa_src_rti);
-                                            blit(cmd, &smaa_src_rti, &smaa_dst_rti);
-                                            crate::android::gui_impl::vulkan::enqueue_smaa_job(
-                                                smaa_src_ptr as u64,
-                                                smaa_dst_ptr as u64,
-                                                w as u32,
-                                                h as u32,
-                                                quality,
-                                                temporal,
-                                            );
-                                            blit(cmd, &smaa_dst_rti, &scene_rti);
+                                    let can_swap_rt = !DELAY_RELEASE_FIELD.is_null()
+                                        && RT_RELEASE_TEMP_ADDR != 0;
 
-                                            let exec_cmd: extern "C" fn(
-                                                *mut usize,
-                                                *mut Il2CppObject,
-                                            ) = std::mem::transmute(SRC_EXECUTE_CMD_ADDR);
-                                            exec_cmd(&mut context, cmd);
+                                    if use_vk {
+                                        let get_native: extern "C" fn(*mut Il2CppObject) -> usize =
+                                            std::mem::transmute(GET_NATIVE_TEXTURE_PTR_ADDR);
+                                        let scene_ptr = get_native(rt);
+                                        if scene_ptr != 0 {
+                                            if let Some((smaa_dst_rti, smaa_dst_ptr, smaa_dst_obj)) =
+                                                ensure_scratch_rt_obj(&SMAA_DST_RTS, w, h)
+                                            {
+                                                // Single blit: populates smaa_dst fallback AND transitions scene_img -> SHADER_READ_ONLY_OPTIMAL.
+                                                // When orig FinalBlitExecute samples smaa_dst, Unity emits smaa_dst -> SHADER_READ_ONLY_OPTIMAL
+                                                // which triggers VkSmaaPass(src=scene_img, dst=smaa_dst_img) right before presenting.
+                                                blit(cmd, &scene_rti, &smaa_dst_rti);
+                                                crate::android::gui_impl::vulkan::enqueue_smaa_job(
+                                                    scene_ptr as u64,
+                                                    smaa_dst_ptr as u64,
+                                                    w as u32,
+                                                    h as u32,
+                                                    quality,
+                                                    temporal,
+                                                );
+                                                if !can_swap_rt {
+                                                    blit(cmd, &smaa_dst_rti, &scene_rti);
+                                                }
+                                                let exec_cmd: extern "C" fn(
+                                                    *mut usize,
+                                                    *mut Il2CppObject,
+                                                ) = std::mem::transmute(SRC_EXECUTE_CMD_ADDR);
+                                                exec_cmd(&mut context, cmd);
+
+                                                if can_swap_rt {
+                                                    let mut orig_delay = false;
+                                                    il2cpp_field_get_value(
+                                                        this,
+                                                        DELAY_RELEASE_FIELD,
+                                                        &mut orig_delay as *mut _ as *mut c_void,
+                                                    );
+                                                    let mut keep = true;
+                                                    il2cpp_field_set_value_object(
+                                                        this,
+                                                        RENDER_TEXTURE_FIELD,
+                                                        smaa_dst_obj,
+                                                    );
+                                                    il2cpp_field_set_value(
+                                                        this,
+                                                        DELAY_RELEASE_FIELD,
+                                                        &mut keep as *mut _ as *mut c_void,
+                                                    );
+                                                    swapped_rt = Some((rt, orig_delay));
+                                                }
+                                            }
                                         }
                                     } else if use_gl {
-                                        if let Some((smaa_dst_rti, smaa_dst_ptr)) =
-                                            ensure_scratch_rt(&SMAA_DST_RTS, w, h)
+                                        if let Some((smaa_dst_rti, smaa_dst_ptr, smaa_dst_obj)) =
+                                            ensure_scratch_rt_obj(&SMAA_DST_RTS, w, h)
                                         {
                                             blit(cmd, &scene_rti, &smaa_dst_rti);
                                             crate::android::gui_impl::smaa::enqueue_smaa_job(
@@ -596,13 +670,36 @@ extern "C" fn FinalBlitExecute(
                                                 quality,
                                                 temporal,
                                             );
-                                            blit(cmd, &smaa_dst_rti, &scene_rti);
+                                            if !can_swap_rt {
+                                                blit(cmd, &smaa_dst_rti, &scene_rti);
+                                            }
 
                                             let exec_cmd: extern "C" fn(
                                                 *mut usize,
                                                 *mut Il2CppObject,
                                             ) = std::mem::transmute(SRC_EXECUTE_CMD_ADDR);
                                             exec_cmd(&mut context, cmd);
+
+                                            if can_swap_rt {
+                                                let mut orig_delay = false;
+                                                il2cpp_field_get_value(
+                                                    this,
+                                                    DELAY_RELEASE_FIELD,
+                                                    &mut orig_delay as *mut _ as *mut c_void,
+                                                );
+                                                let mut keep = true;
+                                                il2cpp_field_set_value_object(
+                                                    this,
+                                                    RENDER_TEXTURE_FIELD,
+                                                    smaa_dst_obj,
+                                                );
+                                                il2cpp_field_set_value(
+                                                    this,
+                                                    DELAY_RELEASE_FIELD,
+                                                    &mut keep as *mut _ as *mut c_void,
+                                                );
+                                                swapped_rt = Some((rt, orig_delay));
+                                            }
                                         }
                                     }
                                 }
@@ -615,6 +712,26 @@ extern "C" fn FinalBlitExecute(
     }
 
     get_orig_fn!(FinalBlitExecute, FinalBlitExecuteFn)(this, context, rendering_data);
+
+    #[cfg(target_os = "android")]
+    if let Some((orig_rt, orig_delay)) = swapped_rt {
+        unsafe {
+            let mut delay = orig_delay;
+            il2cpp_field_set_value(
+                this,
+                DELAY_RELEASE_FIELD,
+                &mut delay as *mut _ as *mut c_void,
+            );
+            if orig_delay {
+                il2cpp_field_set_value_object(this, RENDER_TEXTURE_FIELD, orig_rt);
+            } else {
+                let release_temp: extern "C" fn(*mut Il2CppObject) =
+                    std::mem::transmute(RT_RELEASE_TEMP_ADDR);
+                release_temp(orig_rt);
+                il2cpp_field_set_value_object(this, RENDER_TEXTURE_FIELD, std::ptr::null_mut());
+            }
+        }
+    }
 }
 
 #[cfg(target_os = "windows")]
@@ -858,6 +975,16 @@ pub fn init(umamusume: *const Il2CppImage) {
         RT_CREATE_ADDR = get_method_addr_opt(rt_class, c"Create", 0).unwrap_or(0);
         RT_IS_CREATED_ADDR = get_method_addr_opt(rt_class, c"IsCreated", 0).unwrap_or(0);
         RT_RELEASE_ADDR = get_method_addr_opt(rt_class, c"Release", 0).unwrap_or(0);
+        #[cfg(target_os = "android")]
+        {
+            RT_RELEASE_TEMP_ADDR = find_method_by_param_types(
+                rt_class,
+                "ReleaseTemporary",
+                &["UnityEngine.RenderTexture"],
+            );
+        }
+        TIME_GET_FRAME_COUNT_ADDR =
+            il2cpp_resolve_icall(c"UnityEngine.Time::get_frameCount()".as_ptr());
         if let Some(obj_class) = get_class_opt(core_img, c"UnityEngine", c"Object") {
             OBJ_SET_HIDE_FLAGS_ADDR =
                 get_method_addr_opt(obj_class, c"set_hideFlags", 1).unwrap_or(0);
@@ -922,6 +1049,10 @@ pub fn init(umamusume: *const Il2CppImage) {
             get_class_opt(umamusume, c"Gallop.RenderPipeline", c"FinalBlitPass")
         {
             RENDER_TEXTURE_FIELD = get_field_from_name(fbp_class, c"_renderTexture");
+            #[cfg(target_os = "android")]
+            {
+                DELAY_RELEASE_FIELD = get_field_from_name(fbp_class, c"_delayRelease");
+            }
             IS_DEPTH_ONLY_FIELD = get_field_from_name(fbp_class, c"_isDepthOnly");
             if let Some(addr) = get_method_addr_opt(fbp_class, c"Execute", 2) {
                 new_hook!(addr, FinalBlitExecute);
