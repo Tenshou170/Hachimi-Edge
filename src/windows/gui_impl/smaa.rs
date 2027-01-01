@@ -39,6 +39,7 @@ use windows::{
 };
 
 use super::d3d11_backup::BackupState;
+use crate::core::hachimi::FinalPostConfig;
 use crate::windows::hachimi_impl::SmaaQuality;
 
 const AREA_TEX_BYTES: &[u8] = include_bytes!("../../../assets/smaa_area.bin");
@@ -64,6 +65,119 @@ type D3DCompileFn = unsafe extern "system" fn(
 struct SmaaConstants {
     rt_metrics: [f32; 4], // (1/w, 1/h, w, h)
 }
+
+#[repr(C)]
+#[derive(Copy, Clone)]
+struct FinalPostConstants {
+    rt_metrics: [f32; 4], // (1/w, 1/h, w, h)
+    params0: [f32; 4],    // (cas, deband, exposure, contrast)
+    params1: [f32; 4],    // (saturation, vibrance, highlight_rolloff, 0.0)
+}
+
+const FINAL_POST_HLSL: &str = r#"
+cbuffer FinalPostCB : register(b0) {
+    float4 rtMetrics;
+    float4 params0;
+    float4 params1;
+};
+Texture2D colorTex : register(t0);
+SamplerState LinearSampler : register(s0);
+
+struct VSOut {
+    float4 pos : SV_POSITION;
+    float2 uv  : TEXCOORD0;
+};
+
+VSOut FinalPostVS(uint id : SV_VertexID) {
+    VSOut o;
+    o.uv = float2((id << 1) & 2, id & 2);
+    o.pos = float4(o.uv * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
+    return o;
+}
+
+float Ign(float2 p) {
+    return frac(52.9829189 * frac(dot(p, float2(0.06711056, 0.00583715))));
+}
+
+float4 FinalPostPS(VSOut i) : SV_TARGET {
+    float cas = params0.x;
+    float deband = params0.y;
+    float exposure = params0.z;
+    float contrast = params0.w;
+    float saturation = params1.x;
+    float vibrance = params1.y;
+    float rolloff = params1.z;
+
+    float4 center = colorTex.SampleLevel(LinearSampler, i.uv, 0);
+    float3 col = center.rgb;
+    bool isLinear = params1.w > 0.5;
+
+    if (cas > 0.001) {
+        float3 n = colorTex.SampleLevel(LinearSampler, i.uv, 0, int2(0, -1)).rgb;
+        float3 s = colorTex.SampleLevel(LinearSampler, i.uv, 0, int2(0,  1)).rgb;
+        float3 w = colorTex.SampleLevel(LinearSampler, i.uv, 0, int2(-1, 0)).rgb;
+        float3 e = colorTex.SampleLevel(LinearSampler, i.uv, 0, int2( 1, 0)).rgb;
+
+        float3 mn = min(min(min(n, s), min(w, e)), col);
+        float3 mx = max(max(max(n, s), max(w, e)), col);
+        float3 invMx = 1.0 / max(mx, 1e-5);
+        float3 amp = sqrt(saturate(min(mn, max(1.0 - mx, 0.0)) * invMx));
+        float peak = -1.0 / lerp(8.0, 5.0, saturate(cas));
+        float3 wt = amp * peak;
+        col = max(((n + s + w + e) * wt + col) / (1.0 + 4.0 * wt), 0.0);
+        if (!isLinear) {
+            col = min(col, 1.0);
+        }
+    }
+
+    if (abs(exposure) > 0.001 || rolloff > 0.001) {
+        if (!isLinear) {
+            col = pow(max(col, 0.0), 2.2);
+        }
+        if (abs(exposure) > 0.001) {
+            col *= exp2(exposure);
+        }
+        if (rolloff > 0.001) {
+            // Max-channel C1 soft shoulder above linear 0.25 -> max 0.90.
+            // Scaling by peak instead of luminance prevents bright whites from turning yellow.
+            float peakC = max(col.r, max(col.g, col.b));
+            if (peakC > 0.25) {
+                float d = peakC - 0.25;
+                float rng = 0.65;
+                float rolled = 0.25 + rng * (d / (d + rng));
+                float targetPeak = lerp(peakC, rolled, saturate(rolloff));
+                col *= (targetPeak / max(peakC, 1e-5));
+            }
+        }
+        if (!isLinear) {
+            col = pow(saturate(col), 1.0 / 2.2);
+        } else {
+            col = saturate(col);
+        }
+    }
+
+    if (abs(contrast - 1.0) > 0.001) {
+        col = saturate((col - 0.5) * contrast + 0.5);
+    }
+
+    if (abs(saturation - 1.0) > 0.001 || abs(vibrance) > 0.001) {
+        float luma = dot(col, float3(0.2126, 0.7152, 0.0722));
+        float mxC = max(col.r, max(col.g, col.b));
+        float mnC = min(col.r, min(col.g, col.b));
+        float curSat = saturate(mxC - mnC);
+        float totalSat = max(saturation + vibrance * (1.0 - curSat), 0.0);
+        col = saturate(lerp(luma.xxx, col, totalSat));
+    }
+
+    if (deband > 0.001) {
+        float2 p = i.pos.xy;
+        float dither = (Ign(p) - Ign(p + float2(17.0, 31.0))) * (deband / 255.0);
+        col = saturate(col + dither);
+    }
+
+    return float4(col, center.a);
+}
+"#;
 
 const WRAPPER_PREAMBLE: &str = r#"
 cbuffer SmaaCB : register(b0) {
@@ -370,6 +484,9 @@ pub struct SmaaPass {
     fxaa_ps: Option<ID3D11PixelShader>,
     temporal_vs: Option<ID3D11VertexShader>,
     temporal_ps: Option<ID3D11PixelShader>,
+    final_post_vs: Option<ID3D11VertexShader>,
+    final_post_ps: Option<ID3D11PixelShader>,
+    final_post_cbuffer: ID3D11Buffer,
     linear_sampler: ID3D11SamplerState,
     point_sampler: ID3D11SamplerState,
     cbuffer: ID3D11Buffer,
@@ -535,6 +652,13 @@ impl SmaaPass {
             let mut cbuffer = None;
             device.CreateBuffer(&cb_desc, None, Some(&mut cbuffer)).ok()?;
 
+            let fp_cb_desc = windows::Win32::Graphics::Direct3D11::D3D11_BUFFER_DESC {
+                ByteWidth: std::mem::size_of::<FinalPostConstants>() as u32,
+                ..cb_desc
+            };
+            let mut final_post_cbuffer = None;
+            device.CreateBuffer(&fp_cb_desc, None, Some(&mut final_post_cbuffer)).ok()?;
+
             let mut blend_desc = D3D11_BLEND_DESC::default();
             blend_desc.RenderTarget[0] = D3D11_RENDER_TARGET_BLEND_DESC {
                 BlendEnable: false.into(),
@@ -570,6 +694,9 @@ impl SmaaPass {
                 fxaa_ps: None,
                 temporal_vs: None,
                 temporal_ps: None,
+                final_post_vs: None,
+                final_post_ps: None,
+                final_post_cbuffer: final_post_cbuffer?,
                 linear_sampler: linear_sampler?,
                 point_sampler: point_sampler?,
                 cbuffer: cbuffer?,
@@ -663,12 +790,41 @@ impl SmaaPass {
         view_format: DXGI_FORMAT,
         quality: SmaaQuality,
         temporal: bool,
+        final_post: FinalPostConfig,
     ) {
-        if quality == SmaaQuality::Off {
+        let fp_active = final_post.is_active();
+        if quality == SmaaQuality::Off && !fp_active {
             if let Some(t) = &mut self.targets {
                 t.has_history = false;
             }
             return;
+        }
+        if quality == SmaaQuality::Off {
+            if let Some(t) = &mut self.targets {
+                t.has_history = false;
+            }
+        }
+        if fp_active && (self.final_post_vs.is_none() || self.final_post_ps.is_none()) {
+            if let (Ok(vs_bc), Ok(ps_bc)) = (
+                compile_shader(self.compile, FINAL_POST_HLSL, c"FinalPostVS", c"vs_5_0").map_err(|e| error!("FinalPost VS: {}", e)),
+                compile_shader(self.compile, FINAL_POST_HLSL, c"FinalPostPS", c"ps_5_0").map_err(|e| error!("FinalPost PS: {}", e)),
+            ) {
+                unsafe {
+                    let mut vs = None;
+                    let mut ps = None;
+                    if device.CreateVertexShader(&vs_bc, None, Some(&mut vs)).is_ok()
+                        && device.CreatePixelShader(&ps_bc, None, Some(&mut ps)).is_ok()
+                    {
+                        self.final_post_vs = vs;
+                        self.final_post_ps = ps;
+                        info!(
+                            "Enhanced Final Post Pass (D3D11) compiled (fmt={}, linear={})",
+                            view_format.0,
+                            is_linear_dxgi_format(view_format)
+                        );
+                    }
+                }
+            }
         }
         if quality == SmaaQuality::Fxaa && (self.fxaa_vs.is_none() || self.fxaa_ps.is_none()) {
             if let (Ok(vs_bc), Ok(ps_bc)) = (
@@ -776,42 +932,44 @@ impl SmaaPass {
                     ctx.PSSetShaderResources(0, Some(&[Some(t.color_srv.clone()), None, None]));
                     ctx.Draw(3, 0);
                 }
-            } else if let Some(sh) = self.shaders.as_ref() {
-                copy_target_to(&t.color_copy);
+            } else if quality != SmaaQuality::Off {
+                if let Some(sh) = self.shaders.as_ref() {
+                    copy_target_to(&t.color_copy);
 
-                // Pass 1: Color Edge Detection
-                ctx.ClearRenderTargetView(&t.edges_rtv, &[0.0, 0.0, 0.0, 0.0]);
-                ctx.OMSetRenderTargets(Some(&[Some(t.edges_rtv.clone())]), None);
-                ctx.VSSetShader(&sh.edge_vs, None);
-                ctx.PSSetShader(&sh.edge_ps, None);
-                ctx.PSSetShaderResources(0, Some(&[Some(t.color_srv.clone())]));
-                ctx.Draw(3, 0);
+                    // Pass 1: Color Edge Detection
+                    ctx.ClearRenderTargetView(&t.edges_rtv, &[0.0, 0.0, 0.0, 0.0]);
+                    ctx.OMSetRenderTargets(Some(&[Some(t.edges_rtv.clone())]), None);
+                    ctx.VSSetShader(&sh.edge_vs, None);
+                    ctx.PSSetShader(&sh.edge_ps, None);
+                    ctx.PSSetShaderResources(0, Some(&[Some(t.color_srv.clone())]));
+                    ctx.Draw(3, 0);
 
-                // Pass 2: Blending Weight Calculation (with official AreaTex & SearchTex)
-                ctx.ClearRenderTargetView(&t.blend_rtv, &[0.0, 0.0, 0.0, 0.0]);
-                ctx.OMSetRenderTargets(Some(&[Some(t.blend_rtv.clone())]), None);
-                ctx.VSSetShader(&sh.weight_vs, None);
-                ctx.PSSetShader(&sh.weight_ps, None);
-                ctx.PSSetShaderResources(0, Some(&[
-                    Some(t.edges_srv.clone()),
-                    Some(self.area_srv.clone()),
-                    Some(self.search_srv.clone()),
-                ]));
-                ctx.Draw(3, 0);
+                    // Pass 2: Blending Weight Calculation (with official AreaTex & SearchTex)
+                    ctx.ClearRenderTargetView(&t.blend_rtv, &[0.0, 0.0, 0.0, 0.0]);
+                    ctx.OMSetRenderTargets(Some(&[Some(t.blend_rtv.clone())]), None);
+                    ctx.VSSetShader(&sh.weight_vs, None);
+                    ctx.PSSetShader(&sh.weight_ps, None);
+                    ctx.PSSetShaderResources(0, Some(&[
+                        Some(t.edges_srv.clone()),
+                        Some(self.area_srv.clone()),
+                        Some(self.search_srv.clone()),
+                    ]));
+                    ctx.Draw(3, 0);
 
-                // Pass 3: Neighborhood Blending -> scene RT
-                ctx.OMSetRenderTargets(Some(&[Some(target_rtv.clone())]), None);
-                ctx.VSSetShader(&sh.blend_vs, None);
-                ctx.PSSetShader(&sh.blend_ps, None);
-                ctx.PSSetShaderResources(0, Some(&[
-                    Some(t.color_srv.clone()),
-                    Some(t.blend_srv.clone()),
-                    None,
-                ]));
-                ctx.Draw(3, 0);
+                    // Pass 3: Neighborhood Blending -> scene RT
+                    ctx.OMSetRenderTargets(Some(&[Some(target_rtv.clone())]), None);
+                    ctx.VSSetShader(&sh.blend_vs, None);
+                    ctx.PSSetShader(&sh.blend_ps, None);
+                    ctx.PSSetShaderResources(0, Some(&[
+                        Some(t.color_srv.clone()),
+                        Some(t.blend_srv.clone()),
+                        None,
+                    ]));
+                    ctx.Draw(3, 0);
+                }
             }
 
-            if temporal {
+            if quality != SmaaQuality::Off && temporal {
                 if let (Some(t_vs), Some(t_ps)) = (&self.temporal_vs, &self.temporal_ps) {
                     if !t.has_history {
                         copy_target_to(&t.history_tex);
@@ -834,11 +992,46 @@ impl SmaaPass {
                 t.has_history = false;
             }
 
+            if fp_active {
+                if let (Some(fp_vs), Some(fp_ps)) = (&self.final_post_vs, &self.final_post_ps) {
+                    copy_target_to(&t.color_copy);
+                    let mut fp_mapped = D3D11_MAPPED_SUBRESOURCE::default();
+                    if ctx.Map(&self.final_post_cbuffer, 0, D3D11_MAP_WRITE_DISCARD, 0, Some(&mut fp_mapped)).is_ok() {
+                        let mut params1 = final_post.params1();
+                        params1[3] = if is_linear_dxgi_format(view_format) { 1.0 } else { 0.0 };
+                        let fp_constants = FinalPostConstants {
+                            rt_metrics: [
+                                1.0 / width as f32,
+                                1.0 / height as f32,
+                                width as f32,
+                                height as f32,
+                            ],
+                            params0: final_post.params0(),
+                            params1,
+                        };
+                        std::ptr::write(fp_mapped.pData as *mut FinalPostConstants, fp_constants);
+                        ctx.Unmap(&self.final_post_cbuffer, 0);
+                    }
+                    ctx.PSSetConstantBuffers(0, Some(&[Some(self.final_post_cbuffer.clone())]));
+                    ctx.OMSetRenderTargets(Some(&[Some(target_rtv.clone())]), None);
+                    ctx.VSSetShader(fp_vs, None);
+                    ctx.PSSetShader(fp_ps, None);
+                    ctx.PSSetShaderResources(0, Some(&[Some(t.color_srv.clone()), None, None]));
+                    ctx.Draw(3, 0);
+                }
+            }
+
             // Restore slots 1..=2 SRVs and slot 1 sampler
             ctx.PSSetShaderResources(1, Some(&prev_srvs));
             ctx.PSSetSamplers(1, Some(&prev_smp1));
         }
     }
+}
+
+fn is_linear_dxgi_format(fmt: DXGI_FORMAT) -> bool {
+    // R32G32B32A32_FLOAT (2), R16G16B16A16_FLOAT (10), R11G11B10_FLOAT (26),
+    // R8G8B8A8_UNORM_SRGB (29), B8G8R8A8_UNORM_SRGB (91)
+    matches!(fmt.0, 2 | 10 | 26 | 29 | 91)
 }
 
 fn normalize_smaa_view_format(fmt: DXGI_FORMAT) -> DXGI_FORMAT {
@@ -874,8 +1067,13 @@ fn resolve_texture2d(native_ptr: *mut c_void) -> Option<ID3D11Texture2D> {
 static SCENE_SMAA_PASS: Lazy<Mutex<Option<SmaaPass>>> = Lazy::new(|| Mutex::new(None));
 static LOGGED_SCENE_SMAA: AtomicBool = AtomicBool::new(false);
 
-pub fn on_scene_smaa(native_ptr: *mut c_void, quality: SmaaQuality, temporal: bool) {
-    if quality == SmaaQuality::Off {
+pub fn on_scene_smaa(
+    native_ptr: *mut c_void,
+    quality: SmaaQuality,
+    temporal: bool,
+    final_post: FinalPostConfig,
+) {
+    if quality == SmaaQuality::Off && !final_post.is_active() {
         if let Ok(mut guard) = SCENE_SMAA_PASS.lock() {
             if let Some(smaa) = guard.as_mut() {
                 if let Some(t) = &mut smaa.targets {
@@ -953,6 +1151,7 @@ pub fn on_scene_smaa(native_ptr: *mut c_void, quality: SmaaQuality, temporal: bo
         view_format,
         quality,
         temporal,
+        final_post,
     );
     unsafe { backup.restore(&ctx) };
 }

@@ -87,6 +87,99 @@ pub fn render(editor: &ConfigEditor, config: &mut crate::core::hachimi::Config, 
                 #[cfg(target_os = "android")]
                 let custom_bloom = &mut config.android.custom_bloom;
                 ConfigEditor::list_tile_switch(ui, t!("config_editor.custom_bloom"), custom_bloom, true);
+
+                use crate::core::hachimi::FinalPostPreset;
+                let fp = &mut config.final_post;
+                if fp.preset == FinalPostPreset::Off && fp.enabled {
+                    fp.preset = FinalPostPreset::Custom;
+                }
+                ConfigEditor::list_tile_combo_tip(
+                    ui,
+                    t!("config_editor.final_post_preset"),
+                    "final_post_preset",
+                    &mut fp.preset,
+                    &[
+                        (FinalPostPreset::Off, &t!("off")),
+                        (FinalPostPreset::GameColors, &t!("config_editor.final_post_preset_game")),
+                        (FinalPostPreset::EnhancedColors, &t!("config_editor.final_post_preset_enhanced")),
+                        (FinalPostPreset::Custom, &t!("config_editor.final_post_preset_custom")),
+                    ],
+                    &t!("config_editor.final_post_preset_tip"),
+                );
+                fp.enabled = fp.preset != FinalPostPreset::Off;
+                if fp.preset == FinalPostPreset::Custom {
+                    collapsible_section(
+                        ui,
+                        "final_post_custom_settings",
+                        t!("config_editor.final_post_custom_settings"),
+                        false,
+                        |ui| {
+                            ConfigEditor::list_tile_slider_tip(
+                                ui,
+                                t!("config_editor.final_post_cas"),
+                                &mut fp.cas_sharpness,
+                                0.0..=1.0,
+                                0.05,
+                                2,
+                                &t!("config_editor.final_post_cas_tip"),
+                            );
+                            ConfigEditor::list_tile_slider_tip(
+                                ui,
+                                t!("config_editor.final_post_deband"),
+                                &mut fp.deband_strength,
+                                0.0..=2.0,
+                                0.1,
+                                1,
+                                &t!("config_editor.final_post_deband_tip"),
+                            );
+                            ConfigEditor::list_tile_slider_tip(
+                                ui,
+                                t!("config_editor.final_post_exposure"),
+                                &mut fp.exposure,
+                                -1.0..=1.0,
+                                0.05,
+                                2,
+                                &t!("config_editor.final_post_exposure_tip"),
+                            );
+                            ConfigEditor::list_tile_slider_tip(
+                                ui,
+                                t!("config_editor.final_post_contrast"),
+                                &mut fp.contrast,
+                                0.5..=1.5,
+                                0.01,
+                                2,
+                                &t!("config_editor.final_post_contrast_tip"),
+                            );
+                            ConfigEditor::list_tile_slider_tip(
+                                ui,
+                                t!("config_editor.final_post_saturation"),
+                                &mut fp.saturation,
+                                0.0..=2.0,
+                                0.01,
+                                2,
+                                &t!("config_editor.final_post_saturation_tip"),
+                            );
+                            ConfigEditor::list_tile_slider_tip(
+                                ui,
+                                t!("config_editor.final_post_vibrance"),
+                                &mut fp.vibrance,
+                                -1.0..=1.0,
+                                0.01,
+                                2,
+                                &t!("config_editor.final_post_vibrance_tip"),
+                            );
+                            ConfigEditor::list_tile_slider_tip(
+                                ui,
+                                t!("config_editor.final_post_highlight_rolloff"),
+                                &mut fp.highlight_rolloff,
+                                0.0..=1.0,
+                                0.05,
+                                2,
+                                &t!("config_editor.final_post_highlight_rolloff_tip"),
+                            );
+                        },
+                    );
+                }
             }
             ConfigEditor::list_tile_combo(ui, t!("config_editor.aniso_level"), "aniso_level", &mut config.aniso_level, &[
                 (AnisoLevel::Default, &t!("default")),

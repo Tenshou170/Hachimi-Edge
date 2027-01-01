@@ -1099,6 +1099,112 @@ pub enum SmaaQuality {
     Ultra,
 }
 
+#[derive(Copy, Clone, Default, Serialize, Deserialize, PartialEq, Eq, Debug)]
+pub enum FinalPostPreset {
+    #[default]
+    Off,
+    GameColors,
+    EnhancedColors,
+    Custom,
+}
+
+#[derive(Copy, Clone, Serialize, Deserialize, PartialEq, Debug)]
+#[serde(default)]
+pub struct FinalPostConfig {
+    pub preset: FinalPostPreset,
+    pub enabled: bool,
+    pub cas_sharpness: f32,
+    pub deband_strength: f32,
+    pub exposure: f32,
+    pub contrast: f32,
+    pub saturation: f32,
+    pub vibrance: f32,
+    pub highlight_rolloff: f32,
+}
+
+impl Default for FinalPostConfig {
+    fn default() -> Self {
+        Self {
+            preset: FinalPostPreset::Off,
+            enabled: false,
+            cas_sharpness: 0.35,
+            deband_strength: 1.0,
+            exposure: 0.0,
+            contrast: 1.0,
+            saturation: 1.0,
+            vibrance: 0.0,
+            highlight_rolloff: 0.0,
+        }
+    }
+}
+
+impl FinalPostConfig {
+    #[inline]
+    pub fn effective_preset(&self) -> FinalPostPreset {
+        if self.preset == FinalPostPreset::Off && self.enabled {
+            FinalPostPreset::Custom
+        } else {
+            self.preset
+        }
+    }
+
+    #[inline]
+    fn effective_params(&self) -> (f32, f32, f32, f32, f32, f32, f32) {
+        match self.effective_preset() {
+            FinalPostPreset::Off => (0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0),
+            FinalPostPreset::GameColors => (0.35, 1.0, 0.0, 1.0, 1.0, 0.0, 0.0),
+            FinalPostPreset::EnhancedColors => (0.25, 1.0, 0.0, 1.08, 1.0, 0.20, 0.25),
+            FinalPostPreset::Custom => (
+                self.cas_sharpness,
+                self.deband_strength,
+                self.exposure,
+                self.contrast,
+                self.saturation,
+                self.vibrance,
+                self.highlight_rolloff,
+            ),
+        }
+    }
+
+    #[inline]
+    pub fn is_active(&self) -> bool {
+        if self.effective_preset() == FinalPostPreset::Off {
+            return false;
+        }
+        let (cas, deband, exposure, contrast, saturation, vibrance, rolloff) =
+            self.effective_params();
+        cas > 0.001
+            || deband > 0.001
+            || exposure.abs() > 0.001
+            || (contrast - 1.0).abs() > 0.001
+            || (saturation - 1.0).abs() > 0.001
+            || vibrance.abs() > 0.001
+            || rolloff > 0.001
+    }
+
+    #[inline]
+    pub fn params0(&self) -> [f32; 4] {
+        let (cas, deband, exposure, contrast, _, _, _) = self.effective_params();
+        [
+            cas.clamp(0.0, 1.0),
+            deband.clamp(0.0, 2.0),
+            exposure.clamp(-1.0, 1.0),
+            contrast.clamp(0.5, 1.5),
+        ]
+    }
+
+    #[inline]
+    pub fn params1(&self) -> [f32; 4] {
+        let (_, _, _, _, saturation, vibrance, rolloff) = self.effective_params();
+        [
+            saturation.clamp(0.0, 2.0),
+            vibrance.clamp(-1.0, 1.0),
+            rolloff.clamp(0.0, 1.0),
+            0.0,
+        ]
+    }
+}
+
 #[derive(Deserialize, Serialize, Clone)]
 pub struct Config {
     // Schema
@@ -1169,6 +1275,8 @@ pub struct Config {
     pub mipmap_bias: f32,
     #[serde(default = "Config::default_one_f32")]
     pub mirror_res_scale: f32,
+    #[serde(default)]
+    pub final_post: FinalPostConfig,
     #[serde(default)]
     pub shadow_resolution: crate::il2cpp::hook::umamusume::CameraData::ShadowResolution,
     #[serde(default)]

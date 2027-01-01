@@ -11,7 +11,7 @@ use ash::vk::{self, Handle};
 use log::{info, warn};
 use once_cell::sync::Lazy;
 
-use crate::core::hachimi::SmaaQuality;
+use crate::core::hachimi::{FinalPostConfig, SmaaQuality};
 use crate::core::Hachimi;
 
 const MIP_COUNT: usize = 5;
@@ -30,6 +30,8 @@ const BLOOM_COMPOSITE_SPV: &[u8] =
     include_bytes!("../../../assets/shaders/vk/bloom_composite.frag.spv");
 
 const FXAA_FRAG_SPV: &[u8] = include_bytes!("../../../assets/shaders/vk/fxaa.frag.spv");
+const FINAL_POST_FRAG_SPV: &[u8] =
+    include_bytes!("../../../assets/shaders/vk/final_post.frag.spv");
 const SMAA_TEMPORAL_SPV: &[u8] =
     include_bytes!("../../../assets/shaders/vk/smaa_temporal.frag.spv");
 const SMAA_EDGE_VERT_SPV: &[u8] = include_bytes!("../../../assets/shaders/vk/smaa_edge.vert.spv");
@@ -93,6 +95,7 @@ enum PendingVkJob {
         height: u32,
         quality: SmaaQuality,
         temporal: bool,
+        final_post: FinalPostConfig,
     },
 }
 
@@ -112,6 +115,14 @@ struct PrefilterPush {
     threshold: f32,
     intensity: f32,
     manual_srgb: f32,
+}
+
+#[repr(C)]
+#[derive(Copy, Clone)]
+struct FinalPostPush {
+    rt_metrics: [f32; 4],
+    params0: [f32; 4],
+    params1: [f32; 4],
 }
 
 #[repr(C)]
@@ -1084,10 +1095,10 @@ impl VkShared {
 
         let pool_size = vk::DescriptorPoolSize::default()
             .ty(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
-            .descriptor_count(256);
+            .descriptor_count(512);
         let pool_info = vk::DescriptorPoolCreateInfo::default()
             .flags(vk::DescriptorPoolCreateFlags::FREE_DESCRIPTOR_SET)
-            .max_sets(128)
+            .max_sets(256)
             .pool_sizes(std::slice::from_ref(&pool_size));
         let desc_pool = unsafe { device.create_descriptor_pool(&pool_info, None).ok()? };
 
@@ -1779,6 +1790,24 @@ struct VkSmaaTargets {
 }
 
 impl VkSmaaTargets {
+    fn remove_ext_image(&mut self, shared: &VkShared, img_raw: u64) {
+        if let Some(ds) = self.blend_ds_by_src.remove(&img_raw) {
+            unsafe {
+                let _ = shared
+                    .device
+                    .free_descriptor_sets(shared.desc_pool, std::slice::from_ref(&ds));
+            }
+        }
+        if let Some(ref mut ts) = self.temporal {
+            if let Some(fbs) = ts.mrt_fbs.remove(&img_raw) {
+                unsafe {
+                    shared.device.destroy_framebuffer(fbs[0], None);
+                    shared.device.destroy_framebuffer(fbs[1], None);
+                }
+            }
+        }
+    }
+
     fn destroy(&mut self, shared: &VkShared) {
         if let Some(mut ts) = self.temporal.take() {
             ts.destroy(shared);
@@ -1892,13 +1921,15 @@ struct VkSmaaPass {
     pipe_layout_1: vk::PipelineLayout,
     pipe_layout_2: vk::PipelineLayout,
     pipe_layout_3: vk::PipelineLayout,
+    pipe_layout_fp: vk::PipelineLayout,
     pipe_fxaa_scratch: vk::Pipeline,
     pipe_smaa_blend_scratch: vk::Pipeline,
     pipe_fxaa_by_fmt: HashMap<vk::Format, vk::Pipeline>,
     pipe_smaa_blend_by_fmt: HashMap<vk::Format, vk::Pipeline>,
     pipe_temporal_by_fmt: HashMap<vk::Format, vk::Pipeline>,
+    pipe_fp_by_fmt: HashMap<vk::Format, vk::Pipeline>,
     preset_pipes: Option<VkSmaaPresetPipes>,
-    targets: Option<VkSmaaTargets>,
+    targets: Vec<VkSmaaTargets>,
 }
 
 fn supports_sampled_linear(instance: &ash::Instance, phys: vk::PhysicalDevice, fmt: vk::Format) -> bool {
@@ -2061,6 +2092,13 @@ impl VkSmaaPass {
             push_sz,
             vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT,
         )?;
+        let fp_push_sz = std::mem::size_of::<FinalPostPush>() as u32;
+        let pipe_layout_fp = create_push_layout(
+            device,
+            shared.set_layout_1,
+            fp_push_sz,
+            vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT,
+        )?;
 
         let pipe_fxaa_scratch = create_graphics_pipeline(
             device,
@@ -2102,13 +2140,15 @@ impl VkSmaaPass {
             pipe_layout_1,
             pipe_layout_2,
             pipe_layout_3,
+            pipe_layout_fp,
             pipe_fxaa_scratch,
             pipe_smaa_blend_scratch,
             pipe_fxaa_by_fmt: HashMap::new(),
             pipe_smaa_blend_by_fmt: HashMap::new(),
             pipe_temporal_by_fmt: HashMap::new(),
+            pipe_fp_by_fmt: HashMap::new(),
             preset_pipes: None,
-            targets: None,
+            targets: Vec::with_capacity(3),
         })
     }
 
@@ -2116,7 +2156,7 @@ impl VkSmaaPass {
         &mut self,
         device: &ash::Device,
         fmt: vk::Format,
-    ) -> Option<(vk::RenderPass, vk::RenderPass, vk::Pipeline, vk::Pipeline, vk::Pipeline)> {
+    ) -> Option<(vk::RenderPass, vk::RenderPass, vk::Pipeline, vk::Pipeline, vk::Pipeline, vk::Pipeline)> {
         let rp = if let Some(&existing) = self.rp_out_by_fmt.get(&fmt) {
             existing
         } else {
@@ -2186,7 +2226,22 @@ impl VkSmaaPass {
             p
         };
 
-        Some((rp, rp_temporal, fxaa, blend, temporal))
+        let final_post = if let Some(&p) = self.pipe_fp_by_fmt.get(&fmt) {
+            p
+        } else {
+            let p = create_graphics_pipeline(
+                device,
+                QUAD_VERT_SPV,
+                FINAL_POST_FRAG_SPV,
+                self.pipe_layout_fp,
+                rp,
+                false,
+            )?;
+            self.pipe_fp_by_fmt.insert(fmt, p);
+            p
+        };
+
+        Some((rp, rp_temporal, fxaa, blend, temporal, final_post))
     }
 
     fn ensure_preset(&mut self, device: &ash::Device, quality: SmaaQuality) -> Option<&VkSmaaPresetPipes> {
@@ -2253,13 +2308,23 @@ impl VkSmaaPass {
         self.preset_pipes.as_ref()
     }
 
-    fn ensure_targets(&mut self, shared: &VkShared, width: u32, height: u32) -> Option<&mut VkSmaaTargets> {
-        let recreate = match &self.targets {
-            Some(t) => t.width != width || t.height != height,
-            None => true,
-        };
-        if recreate {
-            if let Some(mut old) = self.targets.take() {
+    fn ensure_targets(&mut self, shared: &VkShared, width: u32, height: u32) -> Option<usize> {
+        if let Some(pos) = self
+            .targets
+            .iter()
+            .position(|t| t.width == width && t.height == height)
+        {
+            // Keep most recently used target at the back for LRU eviction.
+            let last = self.targets.len() - 1;
+            if pos != last {
+                let entry = self.targets.remove(pos);
+                self.targets.push(entry);
+            }
+            return Some(last);
+        }
+        {
+            if self.targets.len() >= 3 {
+                let mut old = self.targets.remove(0);
                 old.destroy(shared);
             }
             let edges_img = OwnedImage::new(
@@ -2296,7 +2361,9 @@ impl VkSmaaPass {
                 width,
                 height,
                 vk::Format::R8G8B8A8_UNORM,
-                vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
+                vk::ImageUsageFlags::COLOR_ATTACHMENT
+                    | vk::ImageUsageFlags::SAMPLED
+                    | vk::ImageUsageFlags::TRANSFER_DST,
             )?;
 
             let edges_attachments: Vec<vk::ImageView> = match stencil_img {
@@ -2370,7 +2437,7 @@ impl VkSmaaPass {
                 shared.linear_sampler,
             )?;
 
-            self.targets = Some(VkSmaaTargets {
+            self.targets.push(VkSmaaTargets {
                 width,
                 height,
                 edges_img,
@@ -2386,7 +2453,7 @@ impl VkSmaaPass {
                 blend_ds_by_src: HashMap::new(),
             });
         }
-        self.targets.as_mut()
+        Some(self.targets.len() - 1)
     }
 
     fn upload_luts_if_needed(&mut self, device: &ash::Device, cmd: vk::CommandBuffer) {
@@ -2491,14 +2558,23 @@ impl VkSmaaPass {
         dst_meta: ImageMeta,
         quality: SmaaQuality,
         temporal: bool,
+        final_post: FinalPostConfig,
     ) {
-        if quality == SmaaQuality::Off {
-            if let Some(t) = &mut self.targets {
+        let fp_active = final_post.is_active();
+        if quality == SmaaQuality::Off && !fp_active {
+            for t in &mut self.targets {
                 if let Some(ref mut ts) = t.temporal {
                     ts.has_history = false;
                 }
             }
             return;
+        }
+        if quality == SmaaQuality::Off {
+            for t in &mut self.targets {
+                if let Some(ref mut ts) = t.temporal {
+                    ts.has_history = false;
+                }
+            }
         }
         let w = dst_meta.width;
         let h = dst_meta.height;
@@ -2506,22 +2582,11 @@ impl VkSmaaPass {
             return;
         }
 
-        self.upload_luts_if_needed(&shared.device, cmd);
-
-        let Some((rp_out, rp_temporal, pipe_fxaa_out, pipe_blend_out, pipe_temporal_out)) =
+        let is_aa = quality != SmaaQuality::Off;
+        let Some((rp_out, rp_temporal, pipe_fxaa_out, pipe_blend_out, pipe_temporal_out, pipe_fp_out)) =
             self.ensure_out_pipelines(&shared.device, dst_meta.format)
         else {
             return;
-        };
-
-        let is_smaa = quality != SmaaQuality::Fxaa;
-        let (edge_pipe, weight_pipe) = if is_smaa {
-            let Some(p) = self.ensure_preset(&shared.device, quality) else {
-                return;
-            };
-            (p.edge_pipe, p.weight_pipe)
-        } else {
-            (vk::Pipeline::null(), vk::Pipeline::null())
         };
 
         let Some(src_view) = shared
@@ -2543,12 +2608,61 @@ impl VkSmaaPass {
             return;
         };
 
-        if self.ensure_targets(shared, w, h).is_none() {
+        let metrics = MetricsPush {
+            rt_metrics: [1.0 / w as f32, 1.0 / h as f32, w as f32, h as f32],
+        };
+        let fp_push = FinalPostPush {
+            rt_metrics: metrics.rt_metrics,
+            params0: final_post.params0(),
+            params1: final_post.params1(),
+        };
+
+        if !is_aa {
+            // Standalone Final Post Pass: single pass straight from src_img -> dst_img,
+            // skipping SMAA LUT upload and scratch target allocation completely.
+            let device = &shared.device;
+            unsafe {
+                begin_single_pass(device, cmd, rp_out, dst_fb, w, h, None);
+                device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, pipe_fp_out);
+                device.cmd_bind_descriptor_sets(
+                    cmd,
+                    vk::PipelineBindPoint::GRAPHICS,
+                    self.pipe_layout_fp,
+                    0,
+                    std::slice::from_ref(&src_ds),
+                    &[],
+                );
+                device.cmd_push_constants(
+                    cmd,
+                    self.pipe_layout_fp,
+                    vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT,
+                    0,
+                    as_bytes(&fp_push),
+                );
+                device.cmd_draw(cmd, 3, 1, 0, 0);
+                device.cmd_end_render_pass(cmd);
+            }
             return;
         }
-        let t = self.targets.as_mut().unwrap();
 
-        let temporal_ready = if temporal {
+        self.upload_luts_if_needed(&shared.device, cmd);
+
+        let is_smaa = !matches!(quality, SmaaQuality::Off | SmaaQuality::Fxaa);
+        let (edge_pipe, weight_pipe) = if is_smaa {
+            let Some(p) = self.ensure_preset(&shared.device, quality) else {
+                return;
+            };
+            (p.edge_pipe, p.weight_pipe)
+        } else {
+            (vk::Pipeline::null(), vk::Pipeline::null())
+        };
+
+        let Some(t_idx) = self.ensure_targets(shared, w, h) else {
+            return;
+        };
+        let t = &mut self.targets[t_idx];
+
+        let temporal_ready = if is_aa && temporal {
             t.ensure_temporal(shared).is_some()
         } else {
             if let Some(ref mut ts) = t.temporal {
@@ -2579,11 +2693,9 @@ impl VkSmaaPass {
         };
 
         let device = &shared.device;
-        let metrics = MetricsPush {
-            rt_metrics: [1.0 / w as f32, 1.0 / h as f32, w as f32, h as f32],
-        };
-        let write_to_scratch = temporal_ready
+        let temporal_has_hist = temporal_ready
             && t.temporal.as_ref().map(|ts| ts.has_history).unwrap_or(false);
+        let write_to_scratch = temporal_has_hist || (is_aa && !temporal_ready && fp_active);
 
         unsafe {
             if !is_smaa {
@@ -2835,11 +2947,104 @@ impl VkSmaaPass {
                     }
                 }
             }
+
+            if fp_active {
+                if temporal_ready {
+                    // Temporal wrote clean AA to dst_img (and history); copy dst -> aa_scratch so history stays unsharpened.
+                    let dst = vk::Image::from_raw(dst_img);
+                    cmd_image_barrier(
+                        device,
+                        cmd,
+                        dst,
+                        vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+                        vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                        vk::PipelineStageFlags::FRAGMENT_SHADER,
+                        vk::PipelineStageFlags::TRANSFER,
+                        vk::AccessFlags::SHADER_READ,
+                        vk::AccessFlags::TRANSFER_READ,
+                    );
+                    cmd_image_barrier(
+                        device,
+                        cmd,
+                        t.aa_scratch_img.image,
+                        vk::ImageLayout::UNDEFINED,
+                        vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                        vk::PipelineStageFlags::FRAGMENT_SHADER,
+                        vk::PipelineStageFlags::TRANSFER,
+                        vk::AccessFlags::SHADER_READ,
+                        vk::AccessFlags::TRANSFER_WRITE,
+                    );
+                    let sub = vk::ImageSubresourceLayers {
+                        aspect_mask: vk::ImageAspectFlags::COLOR,
+                        mip_level: 0,
+                        base_array_layer: 0,
+                        layer_count: 1,
+                    };
+                    let region = vk::ImageCopy::default()
+                        .src_subresource(sub)
+                        .dst_subresource(sub)
+                        .extent(vk::Extent3D {
+                            width: w,
+                            height: h,
+                            depth: 1,
+                        });
+                    device.cmd_copy_image(
+                        cmd,
+                        dst,
+                        vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                        t.aa_scratch_img.image,
+                        vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                        std::slice::from_ref(&region),
+                    );
+                    cmd_image_barrier(
+                        device,
+                        cmd,
+                        t.aa_scratch_img.image,
+                        vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                        vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+                        vk::PipelineStageFlags::TRANSFER,
+                        vk::PipelineStageFlags::FRAGMENT_SHADER,
+                        vk::AccessFlags::TRANSFER_WRITE,
+                        vk::AccessFlags::SHADER_READ,
+                    );
+                    cmd_image_barrier(
+                        device,
+                        cmd,
+                        dst,
+                        vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
+                        vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+                        vk::PipelineStageFlags::TRANSFER,
+                        vk::PipelineStageFlags::FRAGMENT_SHADER,
+                        vk::AccessFlags::TRANSFER_READ,
+                        vk::AccessFlags::SHADER_READ,
+                    );
+                }
+
+                begin_single_pass(device, cmd, rp_out, dst_fb, w, h, None);
+                device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::GRAPHICS, pipe_fp_out);
+                device.cmd_bind_descriptor_sets(
+                    cmd,
+                    vk::PipelineBindPoint::GRAPHICS,
+                    self.pipe_layout_fp,
+                    0,
+                    std::slice::from_ref(&t.aa_scratch_ds),
+                    &[],
+                );
+                device.cmd_push_constants(
+                    cmd,
+                    self.pipe_layout_fp,
+                    vk::ShaderStageFlags::VERTEX | vk::ShaderStageFlags::FRAGMENT,
+                    0,
+                    as_bytes(&fp_push),
+                );
+                device.cmd_draw(cmd, 3, 1, 0, 0);
+                device.cmd_end_render_pass(cmd);
+            }
         }
     }
 
     fn destroy(&mut self, shared: &VkShared) {
-        if let Some(mut t) = self.targets.take() {
+        for mut t in self.targets.drain(..) {
             t.destroy(shared);
         }
         if let Some(p) = self.preset_pipes.take() {
@@ -2855,6 +3060,9 @@ impl VkSmaaPass {
             for (_, p) in self.pipe_temporal_by_fmt.drain() {
                 shared.device.destroy_pipeline(p, None);
             }
+            for (_, p) in self.pipe_fp_by_fmt.drain() {
+                shared.device.destroy_pipeline(p, None);
+            }
             for (_, rp) in self.rp_out_by_fmt.drain() {
                 shared.device.destroy_render_pass(rp, None);
             }
@@ -2868,6 +3076,7 @@ impl VkSmaaPass {
             shared.device.destroy_pipeline_layout(self.pipe_layout_1, None);
             shared.device.destroy_pipeline_layout(self.pipe_layout_2, None);
             shared.device.destroy_pipeline_layout(self.pipe_layout_3, None);
+            shared.device.destroy_pipeline_layout(self.pipe_layout_fp, None);
             shared.device.destroy_render_pass(self.rp_edges, None);
             shared.device.destroy_render_pass(self.rp_blend, None);
             shared.device.destroy_render_pass(self.rp_scratch, None);
@@ -2985,7 +3194,6 @@ static IN_VK_PASS: AtomicBool = AtomicBool::new(false);
 static RESOLVED_VK_IMAGE_OFFSET: std::sync::atomic::AtomicI32 =
     std::sync::atomic::AtomicI32::new(-1);
 static LOGGED_RESOLVE: AtomicBool = AtomicBool::new(false);
-static LOGGED_RESOLVE_MISS: AtomicBool = AtomicBool::new(false);
 static LOGGED_UNCONSUMED_JOB: AtomicBool = AtomicBool::new(false);
 
 static PENDING_JOBS: Lazy<Mutex<VecDeque<PendingVkJob>>> =
@@ -3061,7 +3269,8 @@ fn resolve_vk_image(native_ptr: u64) -> Option<u64> {
         }
     }
 
-    if !LOGGED_RESOLVE_MISS.swap(true, Ordering::AcqRel) {
+    static RESOLVE_MISS_CNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    if RESOLVE_MISS_CNT.fetch_add(1, Ordering::Relaxed) < 5 {
         warn!(
             "Vulkan GetNativeTexturePtr resolve miss: ptr={:#x} (tracked_images={})",
             native_ptr,
@@ -3087,7 +3296,7 @@ pub fn enqueue_bloom_job(
         return;
     };
     if let Ok(mut q) = PENDING_JOBS.lock() {
-        if q.len() >= 16 {
+        if q.len() >= 32 {
             q.pop_front();
         }
         q.push_back(PendingVkJob::Bloom {
@@ -3112,13 +3321,14 @@ pub fn enqueue_smaa_job(
     height: u32,
     quality: SmaaQuality,
     temporal: bool,
+    final_post: FinalPostConfig,
 ) {
     let (Some(src_img), Some(dst_img)) = (resolve_vk_image(src_ptr), resolve_vk_image(dst_ptr))
     else {
         return;
     };
     if let Ok(mut q) = PENDING_JOBS.lock() {
-        if q.len() >= 16 {
+        if q.len() >= 32 {
             q.pop_front();
         }
         q.push_back(PendingVkJob::Smaa {
@@ -3128,6 +3338,7 @@ pub fn enqueue_smaa_job(
             height,
             quality,
             temporal,
+            final_post,
         });
         HAS_PENDING_JOBS.store(true, Ordering::Release);
     }
@@ -3428,6 +3639,11 @@ fn process_matched_jobs(cmd: vk::CommandBuffer, jobs: Vec<PendingVkJob>) {
         if let Some(eng) = guard.as_mut() {
             if let Ok(mut dead) = DEAD_IMAGES.lock() {
                 for raw in dead.drain(..) {
+                    if let Some(ref mut smaa) = eng.smaa {
+                        for t in &mut smaa.targets {
+                            t.remove_ext_image(&eng.shared, raw);
+                        }
+                    }
                     eng.shared.remove_ext_image(raw);
                 }
             }
@@ -3491,8 +3707,9 @@ fn process_matched_jobs(cmd: vk::CommandBuffer, jobs: Vec<PendingVkJob>) {
                         height,
                         quality,
                         temporal,
+                        final_post,
                     } => {
-                        if quality == SmaaQuality::Off {
+                        if quality == SmaaQuality::Off && !final_post.is_active() {
                             continue;
                         }
                         let (src_meta, dst_meta) = {
@@ -3526,6 +3743,7 @@ fn process_matched_jobs(cmd: vk::CommandBuffer, jobs: Vec<PendingVkJob>) {
                                 dst_meta,
                                 quality,
                                 temporal,
+                                final_post,
                             );
                         }
                     }

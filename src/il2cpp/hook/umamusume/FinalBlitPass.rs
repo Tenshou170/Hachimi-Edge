@@ -10,7 +10,7 @@ use log::{info, warn};
 use once_cell::sync::Lazy;
 
 use crate::{
-    core::hachimi::SmaaQuality,
+    core::hachimi::{FinalPostConfig, SmaaQuality},
     core::Hachimi,
     il2cpp::{
         api::{
@@ -75,6 +75,7 @@ struct SmaaJob {
     ptr: usize,
     quality: SmaaQuality,
     temporal: bool,
+    final_post: FinalPostConfig,
 }
 
 static mut OFF_BLOOM_THRESHOLD: usize = usize::MAX;
@@ -85,6 +86,8 @@ static mut RENDER_TEXTURE_FIELD: *mut FieldInfo = std::ptr::null_mut();
 #[cfg(target_os = "android")]
 static mut DELAY_RELEASE_FIELD: *mut FieldInfo = std::ptr::null_mut();
 static mut IS_DEPTH_ONLY_FIELD: *mut FieldInfo = std::ptr::null_mut();
+static mut OBJ_GET_NAME_ADDR: usize = 0;
+static UI_CAM_PTR: AtomicU64 = AtomicU64::new(0);
 
 static mut RT_CLASS: *mut Il2CppClass = std::ptr::null_mut();
 static mut RT_CTOR_ADDR: usize = 0;
@@ -108,7 +111,20 @@ static mut GET_NATIVE_TEXTURE_PTR_ADDR: usize = 0;
 static SRC_RTS: Lazy<Mutex<Vec<ScratchRt>>> = Lazy::new(|| Mutex::new(Vec::with_capacity(4)));
 static DST_RTS: Lazy<Mutex<Vec<ScratchRt>>> = Lazy::new(|| Mutex::new(Vec::with_capacity(4)));
 #[cfg(target_os = "android")]
-static SMAA_DST_RTS: Lazy<Mutex<Vec<ScratchRt>>> = Lazy::new(|| Mutex::new(Vec::with_capacity(4)));
+const MAX_FULLRES_CAMERAS_PER_FRAME: u32 = 8;
+#[cfg(target_os = "android")]
+static SMAA_DST_RTS: Lazy<[Mutex<Vec<ScratchRt>>; 8]> = Lazy::new(|| {
+    [
+        Mutex::new(Vec::with_capacity(4)),
+        Mutex::new(Vec::with_capacity(4)),
+        Mutex::new(Vec::with_capacity(4)),
+        Mutex::new(Vec::with_capacity(4)),
+        Mutex::new(Vec::with_capacity(4)),
+        Mutex::new(Vec::with_capacity(4)),
+        Mutex::new(Vec::with_capacity(4)),
+        Mutex::new(Vec::with_capacity(4)),
+    ]
+});
 static RETIRED_RTS: Lazy<Mutex<VecDeque<GCHandle>>> =
     Lazy::new(|| Mutex::new(VecDeque::with_capacity(8)));
 static SMAA_CMD_BUFFER: Lazy<Mutex<Option<GCHandle>>> = Lazy::new(|| Mutex::new(None));
@@ -124,6 +140,11 @@ static CUR_FRAME_MAX_AREA: AtomicU64 = AtomicU64::new(0);
 static PREV_FRAME_MAX_AREA: AtomicU64 = AtomicU64::new(0);
 static LAST_AREA_FRAME: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
 static LAST_SMAA_FRAME: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+static LAST_NON_DEPTH_FRAME: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+static LAST_BLOOM_FRAME: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+static DEPTH_ONLY_DONE_FRAME: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+static SMAA_FRAME_SLOT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+static SMAA_PRIMARY_USED: AtomicBool = AtomicBool::new(false);
 static WAS_SMAA_ENABLED: AtomicBool = AtomicBool::new(false);
 
 thread_local! {
@@ -148,19 +169,19 @@ fn is_custom_bloom_enabled() -> bool {
 }
 
 #[inline]
-fn get_smaa_config() -> (SmaaQuality, bool) {
+fn get_smaa_config() -> (SmaaQuality, bool, FinalPostConfig) {
     let cfg = Hachimi::instance().config.load();
     #[cfg(target_os = "windows")]
     {
-        (cfg.windows.smaa, cfg.windows.smaa_temporal)
+        (cfg.windows.smaa, cfg.windows.smaa_temporal, cfg.final_post)
     }
     #[cfg(target_os = "android")]
     {
-        (cfg.android.smaa, cfg.android.smaa_temporal)
+        (cfg.android.smaa, cfg.android.smaa_temporal, cfg.final_post)
     }
     #[cfg(not(any(target_os = "windows", target_os = "android")))]
     {
-        (SmaaQuality::Off, false)
+        (SmaaQuality::Off, false, FinalPostConfig::default())
     }
 }
 
@@ -187,6 +208,7 @@ extern "C" fn on_render_event(event_id: i32) {
                     job.ptr as *mut c_void,
                     job.quality,
                     job.temporal,
+                    job.final_post,
                 );
             }
         }
@@ -419,7 +441,7 @@ fn replace_bloom_texture(
         #[cfg(target_os = "windows")]
         {
             if let Ok(mut q) = BLOOM_JOB_QUEUE.lock() {
-                if q.len() >= 16 {
+                if q.len() >= 32 {
                     q.pop_front();
                 }
                 q.push_back(BloomJob {
@@ -476,19 +498,54 @@ fn replace_bloom_texture(
 type FinalBlitExecuteFn =
     extern "C" fn(this: *mut Il2CppObject, context: usize, rendering_data: *mut Il2CppObject);
 
-extern "C" fn FinalBlitExecute(
-    this: *mut Il2CppObject,
-    mut context: usize,
-    rendering_data: *mut Il2CppObject,
-) {
-    let frame_count = unsafe {
+#[inline]
+fn get_unity_frame_count() -> i32 {
+    unsafe {
         if TIME_GET_FRAME_COUNT_ADDR != 0 {
             let get_fc: extern "C" fn() -> i32 = std::mem::transmute(TIME_GET_FRAME_COUNT_ADDR);
             get_fc()
         } else {
             -1
         }
-    };
+    }
+}
+
+#[inline]
+unsafe fn is_ui_camera(rendering_data: *mut Il2CppObject) -> bool {
+    let cam = *((rendering_data as *const u8).add(0xd8) as *const *mut Il2CppObject);
+    if cam.is_null() {
+        return false;
+    }
+    let cam_addr = cam as u64;
+    if UI_CAM_PTR.load(Ordering::Acquire) == cam_addr {
+        return true;
+    }
+    if OBJ_GET_NAME_ADDR != 0 {
+        let get_name: extern "C" fn(*mut Il2CppObject) -> *mut Il2CppString =
+            std::mem::transmute(OBJ_GET_NAME_ADDR);
+        let s = get_name(cam);
+        if !s.is_null() && crate::il2cpp::ext::Il2CppStringExt::as_utf16str(&*s) == "UICamera" {
+            UI_CAM_PTR.store(cam_addr, Ordering::Release);
+            return true;
+        }
+    }
+    false
+}
+
+#[inline]
+fn record_bloom_frame() {
+    let fc = get_unity_frame_count();
+    if fc >= 0 {
+        LAST_BLOOM_FRAME.store(fc, Ordering::Release);
+    }
+}
+
+extern "C" fn FinalBlitExecute(
+    this: *mut Il2CppObject,
+    mut context: usize,
+    rendering_data: *mut Il2CppObject,
+) {
+    let frame_count = get_unity_frame_count();
     if frame_count >= 0 {
         let prev_fc = LAST_AREA_FRAME.swap(frame_count, Ordering::AcqRel);
         if prev_fc != frame_count {
@@ -504,8 +561,8 @@ extern "C" fn FinalBlitExecute(
         }
     }
 
-    let (quality, temporal) = get_smaa_config();
-    let active = quality != SmaaQuality::Off;
+    let (quality, temporal, final_post) = get_smaa_config();
+    let active = quality != SmaaQuality::Off || final_post.is_active();
     let was_active = WAS_SMAA_ENABLED.swap(active, Ordering::AcqRel);
     #[cfg(target_os = "android")]
     let mut swapped_rt: Option<(*mut Il2CppObject, bool)> = None;
@@ -530,19 +587,79 @@ extern "C" fn FinalBlitExecute(
             );
             il2cpp_field_get_value(this, RENDER_TEXTURE_FIELD, &mut rt as *mut _ as *mut c_void);
         }
-        if !is_depth_only && !rt.is_null() {
+        let last_bloom = LAST_BLOOM_FRAME.load(Ordering::Acquire);
+        let bloom_recent = frame_count >= 0
+            && last_bloom >= 0
+            && frame_count >= last_bloom
+            && frame_count - last_bloom <= 1;
+        let (target_rt, from_depth_only) = if !is_depth_only && !rt.is_null() {
+            (rt, false)
+        } else if is_depth_only
+            && active
+            && bloom_recent
+            && !rendering_data.is_null()
+            && LAST_NON_DEPTH_FRAME.load(Ordering::Acquire) < frame_count - 1
+            && unsafe { *((rendering_data as *const u8).add(0x1d8)) != 0 }
+            && DEPTH_ONLY_DONE_FRAME.load(Ordering::Acquire) != frame_count
+            && unsafe { !is_ui_camera(rendering_data) }
+        {
+            // GallopRenderer sets _isDepthOnlyTexture=true when cameraData.targetTexture has no depth
+            // buffer and renders stacked 3D cameras directly into cameraData.targetTexture (offset 0xe8).
+            // Waiting for resolveFinalTarget (offset 0x1d8) and skipping UICamera processes the
+            // combined 3D scene exactly once regardless of how many stacked cameras ran (1, 2, 6, 8+).
+            let cam_target: *mut Il2CppObject =
+                unsafe { *((rendering_data as *const u8).add(0xe8) as *const *mut Il2CppObject) };
+            if cam_target.is_null() {
+                (std::ptr::null_mut(), false)
+            } else {
+                (cam_target, true)
+            }
+        } else {
+            (std::ptr::null_mut(), false)
+        };
+        if !target_rt.is_null() {
+            let rt = target_rt;
             let w = Texture::GetDataWidth(rt);
             let h = Texture::GetDataHeight(rt);
             if w >= 256 && h >= 256 {
                 let area = (w as u64) * (h as u64);
                 let cur_max = CUR_FRAME_MAX_AREA.fetch_max(area, Ordering::AcqRel).max(area);
                 let ref_area = cur_max.max(PREV_FRAME_MAX_AREA.load(Ordering::Acquire));
-                let already_ran_frame =
-                    frame_count >= 0 && LAST_SMAA_FRAME.load(Ordering::Acquire) == frame_count;
-                if area * 2 >= ref_area && !already_ran_frame {
-                    if frame_count >= 0 {
-                        LAST_SMAA_FRAME.store(frame_count, Ordering::Release);
+                if area * 4 >= ref_area && (!from_depth_only || area * 2 >= ref_area) {
+                    if from_depth_only && frame_count >= 0 {
+                        DEPTH_ONLY_DONE_FRAME.store(frame_count, Ordering::Release);
                     }
+                    if !from_depth_only && frame_count >= 0 {
+                        LAST_NON_DEPTH_FRAME.store(frame_count, Ordering::Release);
+                    }
+                    let is_fullres = area * 2 >= ref_area;
+                    let (slot, run_this_pass, pass_temporal) = if frame_count >= 0 {
+                        let prev_smaa_fc = LAST_SMAA_FRAME.swap(frame_count, Ordering::AcqRel);
+                        let next_slot = if prev_smaa_fc != frame_count {
+                            SMAA_FRAME_SLOT.store(1, Ordering::Release);
+                            SMAA_PRIMARY_USED.store(false, Ordering::Release);
+                            0
+                        } else {
+                            SMAA_FRAME_SLOT.fetch_add(1, Ordering::AcqRel)
+                        };
+                        #[cfg(target_os = "android")]
+                        let allowed = next_slot < MAX_FULLRES_CAMERAS_PER_FRAME;
+                        #[cfg(not(target_os = "android"))]
+                        let allowed = next_slot < 8;
+                        let pt = allowed
+                            && temporal
+                            && is_fullres
+                            && !SMAA_PRIMARY_USED.swap(true, Ordering::AcqRel);
+                        (next_slot, allowed, pt)
+                    } else {
+                        (0, true, temporal && is_fullres)
+                    };
+                    if !run_this_pass {
+                        get_orig_fn!(FinalBlitExecute, FinalBlitExecuteFn)(this, context, rendering_data);
+                        return;
+                    }
+                    #[cfg(not(target_os = "android"))]
+                    let _ = slot;
                     #[cfg(target_os = "windows")]
                     if unsafe { CMD_ISSUE_PLUGIN_EVENT_ADDR != 0 } {
                         let get_native: extern "C" fn(*mut Il2CppObject) -> usize =
@@ -556,13 +673,14 @@ extern "C" fn FinalBlitExecute(
                                     clear(cmd);
 
                                     if let Ok(mut q) = SMAA_JOB_QUEUE.lock() {
-                                        if q.len() >= 16 {
+                                        if q.len() >= 32 {
                                             q.pop_front();
                                         }
                                         q.push_back(SmaaJob {
                                             ptr: native_ptr,
                                             quality,
-                                            temporal,
+                                            temporal: pass_temporal,
+                                            final_post,
                                         });
                                     }
 
@@ -604,8 +722,10 @@ extern "C" fn FinalBlitExecute(
                                         *const RenderTargetIdentifier,
                                     ) = std::mem::transmute(CMD_BLIT_RTI_RTI_ADDR);
 
-                                    let can_swap_rt = !DELAY_RELEASE_FIELD.is_null()
+                                    let can_swap_rt = !from_depth_only
+                                        && !DELAY_RELEASE_FIELD.is_null()
                                         && RT_RELEASE_TEMP_ADDR != 0;
+                                    let dst_pool = &SMAA_DST_RTS[slot as usize];
 
                                     if use_vk {
                                         let get_native: extern "C" fn(*mut Il2CppObject) -> usize =
@@ -613,7 +733,7 @@ extern "C" fn FinalBlitExecute(
                                         let scene_ptr = get_native(rt);
                                         if scene_ptr != 0 {
                                             if let Some((smaa_dst_rti, smaa_dst_ptr, smaa_dst_obj)) =
-                                                ensure_scratch_rt_obj(&SMAA_DST_RTS, w, h)
+                                                ensure_scratch_rt_obj(dst_pool, w, h)
                                             {
                                                 // Single blit: populates smaa_dst fallback AND transitions scene_img -> SHADER_READ_ONLY_OPTIMAL.
                                                 // When orig FinalBlitExecute samples smaa_dst, Unity emits smaa_dst -> SHADER_READ_ONLY_OPTIMAL
@@ -625,7 +745,8 @@ extern "C" fn FinalBlitExecute(
                                                     w as u32,
                                                     h as u32,
                                                     quality,
-                                                    temporal,
+                                                    pass_temporal,
+                                                    final_post,
                                                 );
                                                 if !can_swap_rt {
                                                     blit(cmd, &smaa_dst_rti, &scene_rti);
@@ -660,7 +781,7 @@ extern "C" fn FinalBlitExecute(
                                         }
                                     } else if use_gl {
                                         if let Some((smaa_dst_rti, smaa_dst_ptr, smaa_dst_obj)) =
-                                            ensure_scratch_rt_obj(&SMAA_DST_RTS, w, h)
+                                            ensure_scratch_rt_obj(dst_pool, w, h)
                                         {
                                             blit(cmd, &scene_rti, &smaa_dst_rti);
                                             crate::android::gui_impl::smaa::enqueue_smaa_job(
@@ -668,7 +789,8 @@ extern "C" fn FinalBlitExecute(
                                                 w,
                                                 h,
                                                 quality,
-                                                temporal,
+                                                pass_temporal,
+                                                final_post,
                                             );
                                             if !can_swap_rt {
                                                 blit(cmd, &smaa_dst_rti, &scene_rti);
@@ -761,6 +883,7 @@ extern "C" fn CreateBloomTexture4(
     );
     IN_BLOOM_HOOK.with(|c| c.set(was_in));
     if !was_in && !source.is_null() && !ret.is_null() {
+        record_bloom_frame();
         replace_bloom_texture(cmd, param, unsafe { *source }, unsafe { &mut *ret });
     }
     ret
@@ -802,6 +925,7 @@ extern "C" fn CreateBloomTexture5(
     );
     IN_BLOOM_HOOK.with(|c| c.set(was_in));
     if !was_in && !source.is_null() && !ret.is_null() {
+        record_bloom_frame();
         replace_bloom_texture(cmd, param, unsafe { *source }, unsafe { &mut *ret });
     }
     ret
@@ -832,6 +956,7 @@ extern "C" fn CreateBloomTexture4(
     );
     IN_BLOOM_HOOK.with(|c| c.set(was_in));
     if !was_in {
+        record_bloom_frame();
         replace_bloom_texture(cmd, param, source, &mut ret);
     }
     ret
@@ -870,6 +995,7 @@ extern "C" fn CreateBloomTexture5(
     );
     IN_BLOOM_HOOK.with(|c| c.set(was_in));
     if !was_in {
+        record_bloom_frame();
         replace_bloom_texture(cmd, param, source, &mut ret);
     }
     ret
@@ -988,6 +1114,7 @@ pub fn init(umamusume: *const Il2CppImage) {
         if let Some(obj_class) = get_class_opt(core_img, c"UnityEngine", c"Object") {
             OBJ_SET_HIDE_FLAGS_ADDR =
                 get_method_addr_opt(obj_class, c"set_hideFlags", 1).unwrap_or(0);
+            OBJ_GET_NAME_ADDR = get_method_addr_opt(obj_class, c"get_name", 0).unwrap_or(0);
         }
         RTI_CTOR_TEX_ADDR =
             find_method_by_param_types(rti_class, ".ctor", &["UnityEngine.Texture"]);
