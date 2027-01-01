@@ -5,6 +5,7 @@
 # Editor / IDE
 /.vscode
 /.idea
+/.winc
 *.iml
 
 # AI agent files
