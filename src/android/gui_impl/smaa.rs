@@ -9,7 +9,7 @@ use glow::HasContext;
 use log::{error, info};
 use once_cell::sync::Lazy;
 
-use crate::core::hachimi::SmaaQuality;
+use crate::core::hachimi::{FinalPostConfig, SmaaQuality};
 
 const AREA_TEX_BYTES: &[u8] = include_bytes!("../../../assets/smaa_area.bin");
 const SEARCH_TEX_BYTES: &[u8] = include_bytes!("../../../assets/smaa_search.bin");
@@ -91,6 +91,88 @@ precision highp float;
 void main() {
     vec2 uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
     gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
+}
+"#;
+
+const FINAL_POST_PS_SRC: &str = r#"#version 300 es
+precision mediump float;
+precision mediump sampler2D;
+uniform mediump sampler2D colorTex;
+uniform highp vec4 rtMetrics;
+uniform highp vec4 params0;
+uniform highp vec4 params1;
+out mediump vec4 fragColor;
+
+float ign(highp vec2 p) {
+    return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+}
+
+void main() {
+    highp vec2 uv = gl_FragCoord.xy * rtMetrics.xy;
+    float cas = params0.x;
+    float deband = params0.y;
+    float exposure = params0.z;
+    float contrast = params0.w;
+    float saturation = params1.x;
+    float vibrance = params1.y;
+    float rolloff = params1.z;
+
+    vec4 center = textureLod(colorTex, uv, 0.0);
+    vec3 col = center.rgb;
+
+    if (cas > 0.001) {
+        vec3 n = textureLodOffset(colorTex, uv, 0.0, ivec2(0, -1)).rgb;
+        vec3 s = textureLodOffset(colorTex, uv, 0.0, ivec2(0,  1)).rgb;
+        vec3 w = textureLodOffset(colorTex, uv, 0.0, ivec2(-1, 0)).rgb;
+        vec3 e = textureLodOffset(colorTex, uv, 0.0, ivec2( 1, 0)).rgb;
+
+        vec3 mn = min(min(min(n, s), min(w, e)), col);
+        vec3 mx = max(max(max(n, s), max(w, e)), col);
+        vec3 invMx = 1.0 / max(mx, vec3(1e-5));
+        vec3 amp = sqrt(clamp(min(mn, max(1.0 - mx, vec3(0.0))) * invMx, vec3(0.0), vec3(1.0)));
+        float peak = -1.0 / mix(8.0, 5.0, clamp(cas, 0.0, 1.0));
+        vec3 wt = amp * peak;
+        col = clamp(((n + s + w + e) * wt + col) / (1.0 + 4.0 * wt), vec3(0.0), vec3(1.0));
+    }
+
+    if (abs(exposure) > 0.001 || rolloff > 0.001) {
+        highp vec3 lin = pow(max(vec3(col), vec3(0.0)), vec3(2.2));
+        if (abs(exposure) > 0.001) {
+            lin *= exp2(exposure);
+        }
+        if (rolloff > 0.001) {
+            highp float peakC = max(lin.r, max(lin.g, lin.b));
+            if (peakC > 0.25) {
+                highp float d = peakC - 0.25;
+                highp float rng = 0.65;
+                highp float rolled = 0.25 + rng * (d / (d + rng));
+                highp float targetPeak = mix(peakC, rolled, clamp(rolloff, 0.0, 1.0));
+                lin *= (targetPeak / max(peakC, 1e-5));
+            }
+        }
+        col = pow(clamp(lin, vec3(0.0), vec3(1.0)), vec3(1.0 / 2.2));
+    }
+
+    if (abs(contrast - 1.0) > 0.001) {
+        col = clamp((col - 0.5) * contrast + 0.5, vec3(0.0), vec3(1.0));
+    }
+
+    if (abs(saturation - 1.0) > 0.001 || abs(vibrance) > 0.001) {
+        float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+        float mxC = max(col.r, max(col.g, col.b));
+        float mnC = min(col.r, min(col.g, col.b));
+        float curSat = clamp(mxC - mnC, 0.0, 1.0);
+        float totalSat = max(saturation + vibrance * (1.0 - curSat), 0.0);
+        col = clamp(mix(vec3(luma), col, totalSat), vec3(0.0), vec3(1.0));
+    }
+
+    if (deband > 0.001) {
+        highp vec2 p = gl_FragCoord.xy;
+        highp float dither = (ign(p) - ign(p + vec2(17.0, 31.0))) * (deband / 255.0);
+        col = clamp(col + dither, vec3(0.0), vec3(1.0));
+    }
+
+    fragColor = vec4(col, center.a);
 }
 "#;
 
@@ -540,6 +622,11 @@ pub struct SmaaPass {
     temporal_rt_metrics: Option<glow::UniformLocation>,
     temporal_color_tex: Option<glow::UniformLocation>,
     temporal_history_tex: Option<glow::UniformLocation>,
+    final_post_prog: Option<glow::NativeProgram>,
+    final_post_rt_metrics: Option<glow::UniformLocation>,
+    final_post_params0: Option<glow::UniformLocation>,
+    final_post_params1: Option<glow::UniformLocation>,
+    final_post_color_tex: Option<glow::UniformLocation>,
     targets: Option<RenderTargets>,
 }
 
@@ -586,6 +673,11 @@ impl SmaaPass {
                 temporal_rt_metrics: None,
                 temporal_color_tex: None,
                 temporal_history_tex: None,
+                final_post_prog: None,
+                final_post_rt_metrics: None,
+                final_post_params0: None,
+                final_post_params1: None,
+                final_post_color_tex: None,
                 targets: None,
             })
         }
@@ -671,15 +763,34 @@ impl SmaaPass {
         height: i32,
         quality: SmaaQuality,
         temporal: bool,
+        final_post: FinalPostConfig,
     ) -> bool {
-        if quality == SmaaQuality::Off {
+        let fp_active = final_post.is_active();
+        if quality == SmaaQuality::Off && !fp_active {
             if let Some(t) = &mut self.targets {
                 t.has_history = false;
             }
             return false;
         }
+        if quality == SmaaQuality::Off {
+            if let Some(t) = &mut self.targets {
+                t.has_history = false;
+            }
+        }
         if width <= 0 || height <= 0 {
             return false;
+        }
+        if fp_active && self.final_post_prog.is_none() {
+            if let Some(prog) = compile_program(&self.gl, FXAA_VS_SRC, FINAL_POST_PS_SRC, "FinalPost") {
+                unsafe {
+                    self.final_post_rt_metrics = self.gl.get_uniform_location(prog, "rtMetrics");
+                    self.final_post_params0 = self.gl.get_uniform_location(prog, "params0");
+                    self.final_post_params1 = self.gl.get_uniform_location(prog, "params1");
+                    self.final_post_color_tex = self.gl.get_uniform_location(prog, "colorTex");
+                }
+                self.final_post_prog = Some(prog);
+                info!("Enhanced Final Post Pass (GLES 3.0) compiled");
+            }
         }
 
         if quality == SmaaQuality::Fxaa && self.fxaa_prog.is_none() {
@@ -757,80 +868,82 @@ impl SmaaPass {
                         gl.uniform_1_i32(self.fxaa_color_tex.as_ref(), 0);
                         gl.draw_arrays(glow::TRIANGLES, 0, 3);
                     }
-                } else if let (Some(p), Some(edges_fbo), Some(edges_tex), Some(blend_fbo), Some(blend_tex)) = (
-                    self.programs.as_ref(),
-                    t.edges_fbo,
-                    t.edges_tex,
-                    t.blend_fbo,
-                    t.blend_tex,
-                ) {
-                    // Blit target FBO -> color_fbo
-                    blit_fbo_to_fbo(&gl, target_fbo, Some(t.color_fbo), width, height);
+                } else if need_smaa {
+                    if let (Some(p), Some(edges_fbo), Some(edges_tex), Some(blend_fbo), Some(blend_tex)) = (
+                        self.programs.as_ref(),
+                        t.edges_fbo,
+                        t.edges_tex,
+                        t.blend_fbo,
+                        t.blend_tex,
+                    ) {
+                        // Blit target FBO -> color_fbo
+                        blit_fbo_to_fbo(&gl, target_fbo, Some(t.color_fbo), width, height);
 
-                    // Pass 1: Edge Detection (marks edge pixels in stencil = 1)
-                    gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(edges_fbo));
-                    gl.clear_color(0.0, 0.0, 0.0, 0.0);
-                    if t.stencil_rb.is_some() {
-                        gl.enable(glow::STENCIL_TEST);
-                        gl.stencil_mask(0xFF);
-                        gl.clear_stencil(0);
-                        gl.clear(glow::COLOR_BUFFER_BIT | glow::STENCIL_BUFFER_BIT);
-                        gl.stencil_func(glow::ALWAYS, 1, 0xFF);
-                        gl.stencil_op(glow::KEEP, glow::KEEP, glow::REPLACE);
-                    } else {
-                        gl.clear(glow::COLOR_BUFFER_BIT);
-                    }
-                    gl.use_program(Some(p.edge_prog));
-                    gl.uniform_4_f32(p.edge_rt_metrics.as_ref(), metrics[0], metrics[1], metrics[2], metrics[3]);
-                    gl.active_texture(glow::TEXTURE0);
-                    gl.bind_texture(glow::TEXTURE_2D, Some(t.color_tex));
-                    gl.uniform_1_i32(p.edge_color_tex.as_ref(), 0);
-                    gl.draw_arrays(glow::TRIANGLES, 0, 3);
-
-                    // Pass 2: Blending Weight Calculation (early-stencil skips non-edge pixels)
-                    gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(blend_fbo));
-                    gl.clear(glow::COLOR_BUFFER_BIT);
-                    if t.stencil_rb.is_some() {
-                        gl.stencil_mask(0x00);
-                        gl.stencil_func(glow::EQUAL, 1, 0xFF);
-                        gl.stencil_op(glow::KEEP, glow::KEEP, glow::KEEP);
-                    }
-                    gl.use_program(Some(p.weight_prog));
-                    gl.uniform_4_f32(p.weight_rt_metrics.as_ref(), metrics[0], metrics[1], metrics[2], metrics[3]);
-                    gl.active_texture(glow::TEXTURE0);
-                    gl.bind_texture(glow::TEXTURE_2D, Some(edges_tex));
-                    gl.uniform_1_i32(p.weight_edges_tex.as_ref(), 0);
-                    gl.active_texture(glow::TEXTURE1);
-                    gl.bind_texture(glow::TEXTURE_2D, Some(self.area_tex));
-                    gl.uniform_1_i32(p.weight_area_tex.as_ref(), 1);
-                    gl.active_texture(glow::TEXTURE2);
-                    gl.bind_texture(glow::TEXTURE_2D, Some(self.search_tex));
-                    gl.uniform_1_i32(p.weight_search_tex.as_ref(), 2);
-                    gl.draw_arrays(glow::TRIANGLES, 0, 3);
-
-                    if t.stencil_rb.is_some() {
-                        gl.disable(glow::STENCIL_TEST);
-                        gl.stencil_mask(0xFF);
-                        gl.stencil_func(glow::ALWAYS, 0, 0xFF);
-                        gl.invalidate_framebuffer(glow::DRAW_FRAMEBUFFER, &[glow::STENCIL_ATTACHMENT]);
+                        // Pass 1: Edge Detection (marks edge pixels in stencil = 1)
                         gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(edges_fbo));
-                        gl.invalidate_framebuffer(glow::DRAW_FRAMEBUFFER, &[glow::COLOR_ATTACHMENT0, glow::STENCIL_ATTACHMENT]);
-                    }
+                        gl.clear_color(0.0, 0.0, 0.0, 0.0);
+                        if t.stencil_rb.is_some() {
+                            gl.enable(glow::STENCIL_TEST);
+                            gl.stencil_mask(0xFF);
+                            gl.clear_stencil(0);
+                            gl.clear(glow::COLOR_BUFFER_BIT | glow::STENCIL_BUFFER_BIT);
+                            gl.stencil_func(glow::ALWAYS, 1, 0xFF);
+                            gl.stencil_op(glow::KEEP, glow::KEEP, glow::REPLACE);
+                        } else {
+                            gl.clear(glow::COLOR_BUFFER_BIT);
+                        }
+                        gl.use_program(Some(p.edge_prog));
+                        gl.uniform_4_f32(p.edge_rt_metrics.as_ref(), metrics[0], metrics[1], metrics[2], metrics[3]);
+                        gl.active_texture(glow::TEXTURE0);
+                        gl.bind_texture(glow::TEXTURE_2D, Some(t.color_tex));
+                        gl.uniform_1_i32(p.edge_color_tex.as_ref(), 0);
+                        gl.draw_arrays(glow::TRIANGLES, 0, 3);
 
-                    // Pass 3: Neighborhood Blending -> target FBO
-                    gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, target_fbo);
-                    gl.use_program(Some(p.blend_prog));
-                    gl.uniform_4_f32(p.blend_rt_metrics.as_ref(), metrics[0], metrics[1], metrics[2], metrics[3]);
-                    gl.active_texture(glow::TEXTURE0);
-                    gl.bind_texture(glow::TEXTURE_2D, Some(t.color_tex));
-                    gl.uniform_1_i32(p.blend_color_tex.as_ref(), 0);
-                    gl.active_texture(glow::TEXTURE1);
-                    gl.bind_texture(glow::TEXTURE_2D, Some(blend_tex));
-                    gl.uniform_1_i32(p.blend_blend_tex.as_ref(), 1);
-                    gl.draw_arrays(glow::TRIANGLES, 0, 3);
+                        // Pass 2: Blending Weight Calculation (early-stencil skips non-edge pixels)
+                        gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(blend_fbo));
+                        gl.clear(glow::COLOR_BUFFER_BIT);
+                        if t.stencil_rb.is_some() {
+                            gl.stencil_mask(0x00);
+                            gl.stencil_func(glow::EQUAL, 1, 0xFF);
+                            gl.stencil_op(glow::KEEP, glow::KEEP, glow::KEEP);
+                        }
+                        gl.use_program(Some(p.weight_prog));
+                        gl.uniform_4_f32(p.weight_rt_metrics.as_ref(), metrics[0], metrics[1], metrics[2], metrics[3]);
+                        gl.active_texture(glow::TEXTURE0);
+                        gl.bind_texture(glow::TEXTURE_2D, Some(edges_tex));
+                        gl.uniform_1_i32(p.weight_edges_tex.as_ref(), 0);
+                        gl.active_texture(glow::TEXTURE1);
+                        gl.bind_texture(glow::TEXTURE_2D, Some(self.area_tex));
+                        gl.uniform_1_i32(p.weight_area_tex.as_ref(), 1);
+                        gl.active_texture(glow::TEXTURE2);
+                        gl.bind_texture(glow::TEXTURE_2D, Some(self.search_tex));
+                        gl.uniform_1_i32(p.weight_search_tex.as_ref(), 2);
+                        gl.draw_arrays(glow::TRIANGLES, 0, 3);
+
+                        if t.stencil_rb.is_some() {
+                            gl.disable(glow::STENCIL_TEST);
+                            gl.stencil_mask(0xFF);
+                            gl.stencil_func(glow::ALWAYS, 0, 0xFF);
+                            gl.invalidate_framebuffer(glow::DRAW_FRAMEBUFFER, &[glow::STENCIL_ATTACHMENT]);
+                            gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(edges_fbo));
+                            gl.invalidate_framebuffer(glow::DRAW_FRAMEBUFFER, &[glow::COLOR_ATTACHMENT0, glow::STENCIL_ATTACHMENT]);
+                        }
+
+                        // Pass 3: Neighborhood Blending -> target FBO
+                        gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, target_fbo);
+                        gl.use_program(Some(p.blend_prog));
+                        gl.uniform_4_f32(p.blend_rt_metrics.as_ref(), metrics[0], metrics[1], metrics[2], metrics[3]);
+                        gl.active_texture(glow::TEXTURE0);
+                        gl.bind_texture(glow::TEXTURE_2D, Some(t.color_tex));
+                        gl.uniform_1_i32(p.blend_color_tex.as_ref(), 0);
+                        gl.active_texture(glow::TEXTURE1);
+                        gl.bind_texture(glow::TEXTURE_2D, Some(blend_tex));
+                        gl.uniform_1_i32(p.blend_blend_tex.as_ref(), 1);
+                        gl.draw_arrays(glow::TRIANGLES, 0, 3);
+                    }
                 }
 
-                if temporal {
+                if quality != SmaaQuality::Off && temporal {
                     if let Some(t_prog) = self.temporal_prog {
                         if !t.has_history {
                             blit_fbo_to_fbo(&gl, target_fbo, Some(t.history_fbo), width, height);
@@ -854,6 +967,23 @@ impl SmaaPass {
                     }
                 } else {
                     t.has_history = false;
+                }
+
+                if fp_active {
+                    if let Some(fp_prog) = self.final_post_prog {
+                        let p0 = final_post.params0();
+                        let p1 = final_post.params1();
+                        blit_fbo_to_fbo(&gl, target_fbo, Some(t.color_fbo), width, height);
+                        gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, target_fbo);
+                        gl.use_program(Some(fp_prog));
+                        gl.uniform_4_f32(self.final_post_rt_metrics.as_ref(), metrics[0], metrics[1], metrics[2], metrics[3]);
+                        gl.uniform_4_f32(self.final_post_params0.as_ref(), p0[0], p0[1], p0[2], p0[3]);
+                        gl.uniform_4_f32(self.final_post_params1.as_ref(), p1[0], p1[1], p1[2], p1[3]);
+                        gl.active_texture(glow::TEXTURE0);
+                        gl.bind_texture(glow::TEXTURE_2D, Some(t.color_tex));
+                        gl.uniform_1_i32(self.final_post_color_tex.as_ref(), 0);
+                        gl.draw_arrays(glow::TRIANGLES, 0, 3);
+                    }
                 }
             }
 
@@ -920,6 +1050,9 @@ impl Drop for SmaaPass {
             if let Some(prog) = self.temporal_prog.take() {
                 self.gl.delete_program(prog);
             }
+            if let Some(prog) = self.final_post_prog.take() {
+                self.gl.delete_program(prog);
+            }
             self.gl.delete_vertex_array(self.vao);
             self.gl.delete_texture(self.area_tex);
             self.gl.delete_texture(self.search_tex);
@@ -933,6 +1066,7 @@ struct PendingSmaaJob {
     height: i32,
     quality: SmaaQuality,
     temporal: bool,
+    final_post: FinalPostConfig,
 }
 
 static GL_SMAA_STATE: Lazy<Mutex<Option<(usize, SmaaPass, glow::NativeFramebuffer)>>> =
@@ -949,6 +1083,7 @@ pub fn enqueue_smaa_job(
     height: i32,
     quality: SmaaQuality,
     temporal: bool,
+    final_post: FinalPostConfig,
 ) {
     if dst_tex_id == 0 || width <= 0 || height <= 0 {
         return;
@@ -963,6 +1098,7 @@ pub fn enqueue_smaa_job(
             height,
             quality,
             temporal,
+            final_post,
         });
         HAS_PENDING_SMAA_JOBS.store(true, Ordering::Release);
     }
@@ -1037,7 +1173,7 @@ pub fn on_gl_bind_texture(target: u32, texture: u32) {
                 if !LOGGED_SCENE_SMAA.swap(true, Ordering::AcqRel) {
                     info!("Scene-Only SMAA/FXAA (GLES 3.0) active on {}x{}", job.width, job.height);
                 }
-                pass.apply_to_fbo(Some(*dst_fbo), job.width, job.height, job.quality, job.temporal);
+                pass.apply_to_fbo(Some(*dst_fbo), job.width, job.height, job.quality, job.temporal, job.final_post);
             }
 
             gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(*dst_fbo));
