@@ -477,6 +477,8 @@ struct RenderTargets {
     has_history: bool,
 }
 
+const MAX_TARGET_CACHE: usize = 4;
+
 pub struct SmaaPass {
     compile: D3DCompileFn,
     shaders: Option<SmaaShaders>,
@@ -495,7 +497,7 @@ pub struct SmaaPass {
     depth_state: ID3D11DepthStencilState,
     area_srv: ID3D11ShaderResourceView,
     search_srv: ID3D11ShaderResourceView,
-    targets: Option<RenderTargets>,
+    targets: Vec<RenderTargets>,
 }
 
 fn load_d3d_compile() -> Option<D3DCompileFn> {
@@ -705,77 +707,85 @@ impl SmaaPass {
                 depth_state: depth_state?,
                 area_srv,
                 search_srv,
-                targets: None,
+                targets: Vec::with_capacity(MAX_TARGET_CACHE),
             })
         }
     }
 
     fn ensure_targets<'a>(
-        targets: &'a mut Option<RenderTargets>,
+        targets: &'a mut Vec<RenderTargets>,
         device: &ID3D11Device,
         width: u32,
         height: u32,
         format: DXGI_FORMAT,
     ) -> Option<&'a mut RenderTargets> {
-        let needs_recreate = match targets {
-            Some(t) => t.width != width || t.height != height || t.format != format,
-            None => true,
-        };
-        if needs_recreate {
-            *targets = None;
-            let make_tex = |fmt: DXGI_FORMAT, bind: u32| -> Option<ID3D11Texture2D> {
-                let desc = D3D11_TEXTURE2D_DESC {
-                    Width: width,
-                    Height: height,
-                    MipLevels: 1,
-                    ArraySize: 1,
-                    Format: fmt,
-                    SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
-                    Usage: D3D11_USAGE_DEFAULT,
-                    BindFlags: bind,
-                    ..Default::default()
-                };
-                let mut tex = None;
-                unsafe { device.CreateTexture2D(&desc, None, Some(&mut tex)) }.ok()?;
-                tex
-            };
-
-            let color_copy = make_tex(format, D3D11_BIND_SHADER_RESOURCE.0 as u32)?;
-            let mut color_srv = None;
-            unsafe { device.CreateShaderResourceView(&color_copy, None, Some(&mut color_srv)) }.ok()?;
-
-            let edges_tex = make_tex(DXGI_FORMAT_R8G8_UNORM, (D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE).0 as u32)?;
-            let mut edges_rtv = None;
-            unsafe { device.CreateRenderTargetView(&edges_tex, None, Some(&mut edges_rtv)) }.ok()?;
-            let mut edges_srv = None;
-            unsafe { device.CreateShaderResourceView(&edges_tex, None, Some(&mut edges_srv)) }.ok()?;
-
-            let blend_tex = make_tex(DXGI_FORMAT_R8G8B8A8_UNORM, (D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE).0 as u32)?;
-            let mut blend_rtv = None;
-            unsafe { device.CreateRenderTargetView(&blend_tex, None, Some(&mut blend_rtv)) }.ok()?;
-            let mut blend_srv = None;
-            unsafe { device.CreateShaderResourceView(&blend_tex, None, Some(&mut blend_srv)) }.ok()?;
-
-            let history_tex = make_tex(format, D3D11_BIND_SHADER_RESOURCE.0 as u32)?;
-            let mut history_srv = None;
-            unsafe { device.CreateShaderResourceView(&history_tex, None, Some(&mut history_srv)) }.ok()?;
-
-            *targets = Some(RenderTargets {
-                width,
-                height,
-                format,
-                color_copy,
-                color_srv: color_srv?,
-                edges_rtv: edges_rtv?,
-                edges_srv: edges_srv?,
-                blend_rtv: blend_rtv?,
-                blend_srv: blend_srv?,
-                history_tex,
-                history_srv: history_srv?,
-                has_history: false,
-            });
+        if let Some(idx) = targets
+            .iter()
+            .position(|t| t.width == width && t.height == height && t.format == format)
+        {
+            if idx + 1 != targets.len() {
+                let entry = targets.remove(idx);
+                targets.push(entry);
+            }
+            return targets.last_mut();
         }
-        targets.as_mut()
+
+        while targets.len() >= MAX_TARGET_CACHE {
+            targets.remove(0);
+        }
+
+        let make_tex = |fmt: DXGI_FORMAT, bind: u32| -> Option<ID3D11Texture2D> {
+            let desc = D3D11_TEXTURE2D_DESC {
+                Width: width,
+                Height: height,
+                MipLevels: 1,
+                ArraySize: 1,
+                Format: fmt,
+                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                Usage: D3D11_USAGE_DEFAULT,
+                BindFlags: bind,
+                ..Default::default()
+            };
+            let mut tex = None;
+            unsafe { device.CreateTexture2D(&desc, None, Some(&mut tex)) }.ok()?;
+            tex
+        };
+
+        let color_copy = make_tex(format, D3D11_BIND_SHADER_RESOURCE.0 as u32)?;
+        let mut color_srv = None;
+        unsafe { device.CreateShaderResourceView(&color_copy, None, Some(&mut color_srv)) }.ok()?;
+
+        let edges_tex = make_tex(DXGI_FORMAT_R8G8_UNORM, (D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE).0 as u32)?;
+        let mut edges_rtv = None;
+        unsafe { device.CreateRenderTargetView(&edges_tex, None, Some(&mut edges_rtv)) }.ok()?;
+        let mut edges_srv = None;
+        unsafe { device.CreateShaderResourceView(&edges_tex, None, Some(&mut edges_srv)) }.ok()?;
+
+        let blend_tex = make_tex(DXGI_FORMAT_R8G8B8A8_UNORM, (D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE).0 as u32)?;
+        let mut blend_rtv = None;
+        unsafe { device.CreateRenderTargetView(&blend_tex, None, Some(&mut blend_rtv)) }.ok()?;
+        let mut blend_srv = None;
+        unsafe { device.CreateShaderResourceView(&blend_tex, None, Some(&mut blend_srv)) }.ok()?;
+
+        let history_tex = make_tex(format, D3D11_BIND_SHADER_RESOURCE.0 as u32)?;
+        let mut history_srv = None;
+        unsafe { device.CreateShaderResourceView(&history_tex, None, Some(&mut history_srv)) }.ok()?;
+
+        targets.push(RenderTargets {
+            width,
+            height,
+            format,
+            color_copy,
+            color_srv: color_srv?,
+            edges_rtv: edges_rtv?,
+            edges_srv: edges_srv?,
+            blend_rtv: blend_rtv?,
+            blend_srv: blend_srv?,
+            history_tex,
+            history_srv: history_srv?,
+            has_history: false,
+        });
+        targets.last_mut()
     }
 
     pub fn apply_to_texture(
@@ -794,13 +804,13 @@ impl SmaaPass {
     ) {
         let fp_active = final_post.is_active();
         if quality == SmaaQuality::Off && !fp_active {
-            if let Some(t) = &mut self.targets {
+            for t in &mut self.targets {
                 t.has_history = false;
             }
             return;
         }
         if quality == SmaaQuality::Off {
-            if let Some(t) = &mut self.targets {
+            for t in &mut self.targets {
                 t.has_history = false;
             }
         }
@@ -1076,7 +1086,7 @@ pub fn on_scene_smaa(
     if quality == SmaaQuality::Off && !final_post.is_active() {
         if let Ok(mut guard) = SCENE_SMAA_PASS.lock() {
             if let Some(smaa) = guard.as_mut() {
-                if let Some(t) = &mut smaa.targets {
+                for t in &mut smaa.targets {
                     t.has_history = false;
                 }
             }
