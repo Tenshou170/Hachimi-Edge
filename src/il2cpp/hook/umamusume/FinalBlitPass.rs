@@ -147,6 +147,53 @@ static SMAA_FRAME_SLOT: std::sync::atomic::AtomicU32 = std::sync::atomic::Atomic
 static SMAA_PRIMARY_USED: AtomicBool = AtomicBool::new(false);
 static WAS_SMAA_ENABLED: AtomicBool = AtomicBool::new(false);
 
+struct FrameCtgtState {
+    frame: i32,
+    scene_ctgts: Vec<usize>,
+    prev_scene_ctgts: Vec<usize>,
+    post_done_ctgts: Vec<usize>,
+}
+
+impl FrameCtgtState {
+    const fn new() -> Self {
+        Self {
+            frame: -1,
+            scene_ctgts: Vec::new(),
+            prev_scene_ctgts: Vec::new(),
+            post_done_ctgts: Vec::new(),
+        }
+    }
+
+    fn advance(&mut self, frame: i32) {
+        if frame < 0 || self.frame == frame {
+            return;
+        }
+        if frame == self.frame + 1 {
+            std::mem::swap(&mut self.prev_scene_ctgts, &mut self.scene_ctgts);
+        } else {
+            self.prev_scene_ctgts.clear();
+        }
+        self.scene_ctgts.clear();
+        self.post_done_ctgts.clear();
+        self.frame = frame;
+    }
+
+    fn mark_scene(&mut self, ctgt: usize) {
+        if ctgt != 0 && self.scene_ctgts.len() < 16 && !self.scene_ctgts.contains(&ctgt) {
+            self.scene_ctgts.push(ctgt);
+        }
+    }
+
+    fn mark_post_done(&mut self, ctgt: usize) {
+        if ctgt != 0 && self.post_done_ctgts.len() < 16 && !self.post_done_ctgts.contains(&ctgt) {
+            self.post_done_ctgts.push(ctgt);
+        }
+    }
+}
+
+static FRAME_CTGT_STATE: Lazy<Mutex<FrameCtgtState>> =
+    Lazy::new(|| Mutex::new(FrameCtgtState::new()));
+
 thread_local! {
     static IN_BLOOM_HOOK: Cell<bool> = const { Cell::new(false) };
 }
@@ -588,32 +635,78 @@ extern "C" fn FinalBlitExecute(
             il2cpp_field_get_value(this, RENDER_TEXTURE_FIELD, &mut rt as *mut _ as *mut c_void);
         }
         let last_bloom = LAST_BLOOM_FRAME.load(Ordering::Acquire);
+        let last_non_depth = LAST_NON_DEPTH_FRAME.load(Ordering::Acquire);
         let bloom_recent = frame_count >= 0
             && last_bloom >= 0
             && frame_count >= last_bloom
             && frame_count - last_bloom <= 1;
+        let fin_target = !rendering_data.is_null()
+            && unsafe { *((rendering_data as *const u8).add(0x1d8)) != 0 };
+        let cam_target: *mut Il2CppObject = if !rendering_data.is_null() {
+            unsafe { *((rendering_data as *const u8).add(0xe8) as *const *mut Il2CppObject) }
+        } else {
+            std::ptr::null_mut()
+        };
+        let is_ui = !rendering_data.is_null() && unsafe { is_ui_camera(rendering_data) };
+        let ctgt_addr = cam_target as usize;
+        let (ctgt_in_scene, ctgt_in_prev_scene, ctgt_post_done) = if frame_count >= 0 {
+            if let Ok(mut st) = FRAME_CTGT_STATE.lock() {
+                st.advance(frame_count);
+                (
+                    ctgt_addr != 0 && st.scene_ctgts.contains(&ctgt_addr),
+                    ctgt_addr != 0 && st.prev_scene_ctgts.contains(&ctgt_addr),
+                    ctgt_addr != 0 && st.post_done_ctgts.contains(&ctgt_addr),
+                )
+            } else {
+                (false, false, false)
+            }
+        } else {
+            (false, false, false)
+        };
         let (target_rt, from_depth_only) = if !is_depth_only && !rt.is_null() {
-            (rt, false)
-        } else if is_depth_only
-            && active
-            && bloom_recent
-            && !rendering_data.is_null()
-            && LAST_NON_DEPTH_FRAME.load(Ordering::Acquire) < frame_count - 1
-            && unsafe { *((rendering_data as *const u8).add(0x1d8)) != 0 }
-            && DEPTH_ONLY_DONE_FRAME.load(Ordering::Acquire) != frame_count
-            && unsafe { !is_ui_camera(rendering_data) }
-        {
-            // GallopRenderer sets _isDepthOnlyTexture=true when cameraData.targetTexture has no depth
-            // buffer and renders stacked 3D cameras directly into cameraData.targetTexture (offset 0xe8).
-            // Waiting for resolveFinalTarget (offset 0x1d8) and skipping UICamera processes the
-            // combined 3D scene exactly once regardless of how many stacked cameras ran (1, 2, 6, 8+).
-            let cam_target: *mut Il2CppObject =
-                unsafe { *((rendering_data as *const u8).add(0xe8) as *const *mut Il2CppObject) };
-            if cam_target.is_null() {
+            let w = Texture::GetDataWidth(rt);
+            let h = Texture::GetDataHeight(rt);
+            if w >= 256 && h >= 256 {
+                let area = (w as u64) * (h as u64);
+                let cur_max = CUR_FRAME_MAX_AREA.fetch_max(area, Ordering::AcqRel).max(area);
+                let ref_area = cur_max.max(PREV_FRAME_MAX_AREA.load(Ordering::Acquire));
+                if area * 4 >= ref_area && frame_count >= 0 {
+                    LAST_NON_DEPTH_FRAME.store(frame_count, Ordering::Release);
+                    if ctgt_addr != 0 {
+                        if let Ok(mut st) = FRAME_CTGT_STATE.lock() {
+                            st.advance(frame_count);
+                            st.mark_scene(ctgt_addr);
+                        }
+                    }
+                }
+            }
+            if !fin_target && ctgt_addr != 0 {
+                // Defer intermediate cameras in a stack (e.g. RaceCourseCamera, CutInCamera,
+                // New Game Object) so SMAA/Final Post runs exactly once on the final target.
                 (std::ptr::null_mut(), false)
             } else {
-                (cam_target, true)
+                (rt, false)
             }
+        } else if is_depth_only
+            && active
+            && !rendering_data.is_null()
+            && fin_target
+            && !is_ui
+            && !ctgt_post_done
+            && !cam_target.is_null()
+            && (ctgt_in_scene
+                || (ctgt_in_prev_scene && bloom_recent)
+                || (bloom_recent
+                    && last_non_depth < frame_count - 1
+                    && DEPTH_ONLY_DONE_FRAME.load(Ordering::Acquire) != frame_count))
+        {
+            // GallopRenderer sets _isDepthOnlyTexture=true on:
+            //   (a) RaceEnvEffect (resolveFinalTarget=true) after stacked d=0 cameras targeting the same ctgt
+            //   (b) 1-frame race-finish transitions matching the previous frame's scene ctgt
+            //   (c) stacked depth-only 3D shots (e.g. story-race close-ups) with recent bloom.
+            // Running once on cameraData.targetTexture (offset 0xe8) prevents 2x/3x stacking
+            // during cut-ins and avoids 1-frame drops at race finish, while never touching UI/letterbox RTs.
+            (cam_target, true)
         } else {
             (std::ptr::null_mut(), false)
         };
@@ -631,6 +724,12 @@ extern "C" fn FinalBlitExecute(
                     }
                     if !from_depth_only && frame_count >= 0 {
                         LAST_NON_DEPTH_FRAME.store(frame_count, Ordering::Release);
+                    }
+                    if frame_count >= 0 && ctgt_addr != 0 {
+                        if let Ok(mut st) = FRAME_CTGT_STATE.lock() {
+                            st.advance(frame_count);
+                            st.mark_post_done(ctgt_addr);
+                        }
                     }
                     let is_fullres = area * 2 >= ref_area;
                     let (slot, run_this_pass, pass_temporal) = if frame_count >= 0 {
